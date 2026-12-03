@@ -1,6 +1,8 @@
 'use strict';
 
+const crypto = require('crypto');
 const fs = require('fs');
+const path = require('path');
 const { parseRam } = require('../shared/ram');
 const { writeFileAtomic } = require('./fsutil');
 const { redactProxy } = require('./redact');
@@ -114,12 +116,17 @@ function characterName(character) {
 }
 
 // Inherited variables pass through unchanged unless this launch sets its own value. A launch
-// without a preset clears any inherited one, so a client never acts on a stale preset.
-function buildEnv(baseEnv, token, character, clientPreset) {
+// without a preset clears any inherited one, so a client never acts on a stale preset. The status
+// file is where the client's Script Queue reports what it is doing, for "Running now".
+function buildEnv(baseEnv, token, character, clientPreset, statusFile = null) {
     const env = { ...baseEnv };
     delete env.PROJECTX_LAUNCH_PRESET;
+    delete env.PROJECTX_STATUS_FILE;
     if (clientPreset) {
         env.PROJECTX_LAUNCH_PRESET = JSON.stringify(clientPreset);
+    }
+    if (statusFile) {
+        env.PROJECTX_STATUS_FILE = statusFile;
     }
     if (token) {
         env.PROJECTX_ACCOUNT_TOKEN = token;
@@ -173,7 +180,9 @@ function createLauncher(deps) {
         accounts,
         presets = null,
         toClientPreset = null,
+        startsWhat = null,
         running = null,
+        statusDir = null,
         vpn = null,
         env = process.env,
         argv = process.argv,
@@ -292,11 +301,13 @@ function createLauncher(deps) {
         const printable = args.map((arg) => (arg.startsWith('-proxy=') ? '-proxy=' + redactProxy(proxyUri) : arg));
         log.info('Launching: ' + executable + ' ' + printable.join(' '));
         const clientPreset = preset && toClientPreset ? toClientPreset(preset) : null;
+        const starts = preset && startsWhat ? startsWhat(preset) : preset ? preset.scriptName || preset.script : null;
         if (clientPreset) {
-            log.info('Launch preset "' + clientPreset.name + '": ' + (clientPreset.startAfterLogin ? 'starts ' + clientPreset.script : 'no script to start'));
+            log.info('Launch preset "' + clientPreset.name + '": ' + (clientPreset.startAfterLogin && starts ? 'starts ' + starts : 'nothing to start'));
         }
+        const statusFile = statusDir && running ? path.join(statusDir, 'client-' + crypto.randomBytes(6).toString('hex') + '.json') : null;
         try {
-            const child = spawnClient(executable, args, buildEnv(env, token, character, clientPreset));
+            const child = spawnClient(executable, args, buildEnv(env, token, character, clientPreset, statusFile));
             if (lease) {
                 lease.attach(child);
             }
@@ -305,7 +316,8 @@ function createLauncher(deps) {
                     label: label || (character ? characterName(character) : 'Normal account'),
                     accountId: character ? String(character.accountId) : null,
                     presetName: preset ? preset.name : null,
-                    scriptName: preset && preset.script ? preset.scriptName || preset.script : null
+                    scriptName: starts || null,
+                    statusFile
                 });
             }
         } catch (err) {

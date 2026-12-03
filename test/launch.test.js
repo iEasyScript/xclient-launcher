@@ -124,6 +124,11 @@ describe('child environment', () => {
         expect(buildEnv(base, null, { accountId: '1', sessionId: 's', displayName: '  ' }).JX_DISPLAY_NAME).toBe('Not set');
     });
 
+    test('the status file is set per launch and an inherited one is cleared', () => {
+        expect(buildEnv(base, null, null, null, '/data/client-status/client-ab.json').PROJECTX_STATUS_FILE).toBe('/data/client-status/client-ab.json');
+        expect(buildEnv({ ...base, PROJECTX_STATUS_FILE: '/old' }, null, null, null)).not.toHaveProperty('PROJECTX_STATUS_FILE');
+    });
+
     test('no token variable is added when signed out', () => {
         expect(buildEnv(base, null, null)).not.toHaveProperty('PROJECTX_ACCOUNT_TOKEN');
     });

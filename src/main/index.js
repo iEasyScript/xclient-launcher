@@ -21,9 +21,9 @@ const { findBrowser, launchBrowser } = require('./jagex/browser');
 const { runJagexLogin } = require('./jagex/login');
 const { createHiscoresService, HISCORES_URL } = require('./hiscores-service');
 const { createLauncher } = require('./launch');
-const { createPresetStore, toClientPreset } = require('./presets');
+const { createPresetStore, toClientPreset, startsWhat } = require('./presets');
 const { createSiteData } = require('./site-data');
-const { createRunningRegistry } = require('./running');
+const { createRunningRegistry, sweepStatusDir } = require('./running');
 const { createVpnStore } = require('./vpn-store');
 const { createVpnManager, findHelper, cleanRunDir } = require('./vpn');
 const { createLocations } = require('./locations');
@@ -104,6 +104,13 @@ function start() {
     const presets = createPresetStore({ file: path.join(app.getPath('userData'), 'launch-presets.json'), log });
     const siteData = createSiteData({ fetch: fetchImpl, siteUrl, readToken: () => account.readToken(), log });
     const running = createRunningRegistry({ log, onChange: (clients) => emit('runningChanged', clients) });
+    const statusDir = path.join(app.getPath('userData'), 'client-status');
+    try {
+        fs.mkdirSync(statusDir, { recursive: true });
+    } catch (err) {
+        log.warn('Could not make the client status folder: ' + err.message);
+    }
+    sweepStatusDir(statusDir);
     const vpnRunDir = path.join(app.getPath('userData'), 'vpn-run');
     cleanRunDir(vpnRunDir);
     const vpnStore = createVpnStore({ dir: path.join(app.getPath('userData'), 'vpn'), secretBox, log });
@@ -147,7 +154,9 @@ function start() {
         accounts,
         presets,
         toClientPreset,
+        startsWhat,
         running,
+        statusDir,
         vpn
     });
     const locations = createLocations({

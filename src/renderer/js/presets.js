@@ -29,6 +29,58 @@
         { value: 360, label: '6 hours' },
         { value: 480, label: '8 hours' }
     ];
+    // Schedules: 0 minutes means "until the script stops by itself".
+    const STEP_MINUTE_CHOICES = [
+        { value: 15, label: '15 min' },
+        { value: 30, label: '30 min' },
+        { value: 45, label: '45 min' },
+        { value: 60, label: '1 hour' },
+        { value: 90, label: '1 h 30' },
+        { value: 120, label: '2 hours' },
+        { value: 180, label: '3 hours' },
+        { value: 240, label: '4 hours' },
+        { value: 360, label: '6 hours' },
+        { value: 480, label: '8 hours' },
+        { value: 0, label: 'Until it stops' }
+    ];
+    const JOB_EVERY_CHOICES = [
+        { value: 30, label: '30 min' },
+        { value: 60, label: '1 hour' },
+        { value: 120, label: '2 hours' },
+        { value: 180, label: '3 hours' },
+        { value: 240, label: '4 hours' },
+        { value: 360, label: '6 hours' },
+        { value: 480, label: '8 hours' },
+        { value: 720, label: '12 hours' },
+        { value: 1440, label: '24 hours' }
+    ];
+    const JOB_MINUTE_CHOICES = [
+        { value: 10, label: '10 min' },
+        { value: 15, label: '15 min' },
+        { value: 20, label: '20 min' },
+        { value: 30, label: '30 min' },
+        { value: 45, label: '45 min' },
+        { value: 60, label: '1 hour' },
+        { value: 90, label: '1 h 30' },
+        { value: 120, label: '2 hours' },
+        { value: 0, label: 'Until it stops' }
+    ];
+    const JOB_FIRST_CHOICES = [
+        { value: -1, label: 'After one interval' },
+        { value: 0, label: 'Straight away' },
+        { value: 15, label: 'After 15 min' },
+        { value: 30, label: 'After 30 min' },
+        { value: 60, label: 'After 1 hour' },
+        { value: 120, label: 'After 2 hours' },
+        { value: 240, label: 'After 4 hours' }
+    ];
+    const MAX_STEPS = 10;
+    const MAX_JOBS = 5;
+    const MODE_CHOICES = [
+        { value: 'script', label: 'One script' },
+        { value: 'schedule', label: 'Schedule' }
+    ];
+
     const THEN_CHOICES = [
         { value: 'logout-close', label: 'Log out and close the client' },
         { value: 'logout', label: 'Log out' },
@@ -50,7 +102,9 @@
         vpn: null,
         breaks: 'keep',
         stopAfterMinutes: 0,
-        whenStopped: 'logout-close'
+        whenStopped: 'logout-close',
+        mode: 'script',
+        schedule: { steps: [], jobs: [], loop: true }
     };
     const CONNECTION_CHOICES = [
         { value: 'direct', label: 'Direct' },
@@ -133,6 +187,16 @@
         }
 
         function summary(preset) {
+            if (preset.mode === 'schedule') {
+                const schedule = preset.schedule || { steps: [], jobs: [] };
+                if (!schedule.steps.length) {
+                    return 'Schedule, no scripts yet';
+                }
+                const jobs = schedule.jobs.length;
+                return 'Schedule: ' + schedule.steps.length + (schedule.steps.length === 1 ? ' script' : ' scripts')
+                    + (jobs ? ', ' + jobs + (jobs === 1 ? ' timed job' : ' timed jobs') : '')
+                    + (preset.startAfterLogin ? '' : ', not started');
+            }
             if (preset.script && preset.startAfterLogin) {
                 return 'Starts ' + (preset.scriptName || preset.script);
             }
@@ -205,6 +269,129 @@
                 note = PX.el('span', { className: 'field-note warn', text: 'You don\u2019t have access right now, so it won\u2019t start.' });
             }
             return field('Start this script', select, note);
+        }
+
+        function modeControl(draft) {
+            const seg = PX.el('div', { className: 'segmented', role: 'radiogroup', 'aria-label': 'What it runs' }, MODE_CHOICES.map((choice) => {
+                const button = PX.el('button', { className: 'seg', type: 'button', role: 'radio', 'aria-checked': draft.mode === choice.value ? 'true' : 'false', text: choice.label });
+                button.addEventListener('click', () => {
+                    if (draft.mode !== choice.value) {
+                        change({ mode: choice.value });
+                    }
+                });
+                return button;
+            }));
+            return PX.el('div', { className: 'field' }, [PX.el('span', { className: 'field-label', text: 'Runs' }), seg]);
+        }
+
+        // A script picker for a schedule row: the scripts you have, plus the saved one if you no longer do.
+        function scheduleScriptSelect(item, onPick) {
+            const options = [];
+            let known = false;
+            for (const script of state.scripts) {
+                options.push(PX.el('option', { value: script.internalName, text: script.name }));
+                if (script.internalName === item.script) {
+                    known = true;
+                }
+            }
+            if (item.script && !known) {
+                options.push(PX.el('option', { value: item.script, text: (item.scriptName || item.script) + ' (no access now)' }));
+            }
+            if (options.length === 0) {
+                options.push(PX.el('option', { value: '', text: 'No scripts' }));
+            }
+            const select = PX.el('select', { className: 'select', 'aria-label': 'Script' }, options);
+            select.value = item.script || '';
+            select.addEventListener('change', () => {
+                const picked = state.scripts.find((script) => script.internalName === select.value);
+                onPick({ script: select.value, scriptName: picked ? picked.name : item.scriptName });
+            });
+            return select;
+        }
+
+        function iconButton(text, label, disabled, onClick) {
+            const button = PX.el('button', { className: 'btn btn-small btn-ghost sched-icon', type: 'button', text, title: label, 'aria-label': label });
+            button.disabled = disabled;
+            button.addEventListener('click', onClick);
+            return button;
+        }
+
+        function firstScript() {
+            const script = state.scripts[0];
+            return script ? { script: script.internalName, scriptName: script.name } : null;
+        }
+
+        function scheduleCard(draft) {
+            const schedule = draft.schedule;
+            const setSchedule = (patch) => change({ schedule: { ...schedule, ...patch } });
+            const setStep = (index, patch) => setSchedule({ steps: schedule.steps.map((step, i) => (i === index ? { ...step, ...patch } : step)) });
+            const setJob = (index, patch) => setSchedule({ jobs: schedule.jobs.map((job, i) => (i === index ? { ...job, ...patch } : job)) });
+            const move = (list, index, by) => {
+                const next = list.slice();
+                const [item] = next.splice(index, 1);
+                next.splice(index + by, 0, item);
+                return next;
+            };
+
+            const stepRows = schedule.steps.map((step, index) => PX.el('div', { className: 'sched-row' }, [
+                PX.el('span', { className: 'sched-num', text: String(index + 1) }),
+                scheduleScriptSelect(step, (picked) => setStep(index, picked)),
+                selectOf(STEP_MINUTE_CHOICES, step.minutes, (value) => setStep(index, { minutes: Number(value) })),
+                PX.el('div', { className: 'sched-actions' }, [
+                    iconButton('\u2191', 'Move up', index === 0, () => setSchedule({ steps: move(schedule.steps, index, -1) })),
+                    iconButton('\u2193', 'Move down', index === schedule.steps.length - 1, () => setSchedule({ steps: move(schedule.steps, index, 1) })),
+                    iconButton('\u2715', 'Remove', false, () => setSchedule({ steps: schedule.steps.filter((_, i) => i !== index) }))
+                ])
+            ]));
+            const addStep = PX.el('button', { className: 'btn btn-small', type: 'button', text: '+ Add a script' });
+            addStep.disabled = schedule.steps.length >= MAX_STEPS || !firstScript();
+            addStep.addEventListener('click', () => setSchedule({ steps: schedule.steps.concat([{ ...firstScript(), minutes: 60 }]) }));
+
+            const jobRows = schedule.jobs.map((job, index) => PX.el('div', { className: 'sched-row job' }, [
+                field('Script', scheduleScriptSelect(job, (picked) => setJob(index, picked))),
+                field('Every', selectOf(JOB_EVERY_CHOICES, job.everyMinutes, (value) => setJob(index, { everyMinutes: Number(value) }))),
+                field('Run for', selectOf(JOB_MINUTE_CHOICES, job.minutes, (value) => setJob(index, { minutes: Number(value) }))),
+                field('First run', selectOf(JOB_FIRST_CHOICES, job.firstAfterMinutes, (value) => setJob(index, { firstAfterMinutes: Number(value) }))),
+                PX.el('div', { className: 'sched-actions' }, [
+                    iconButton('\u2715', 'Remove', false, () => setSchedule({ jobs: schedule.jobs.filter((_, i) => i !== index) }))
+                ])
+            ]));
+            const addJob = PX.el('button', { className: 'btn btn-small', type: 'button', text: '+ Add a timed job' });
+            addJob.disabled = schedule.jobs.length >= MAX_JOBS || !firstScript();
+            addJob.addEventListener('click', () => setSchedule({ jobs: schedule.jobs.concat([{ ...firstScript(), everyMinutes: 240, minutes: 30, firstAfterMinutes: -1, maxWaitMinutes: 10 }]) }));
+
+            const missing = schedule.steps.concat(schedule.jobs).filter((item) => item.script && !state.scripts.some((script) => script.internalName === item.script));
+            const parts = [
+                PX.el('h3', { className: 'card-title' }, [PX.el('span', { className: 'step', text: '4' }), 'Schedule']),
+                PX.el('div', { className: 'field' }, [
+                    PX.el('span', { className: 'field-label', text: 'Rotation' }),
+                    PX.el('span', { className: 'field-note', text: 'Runs these one after another. Each script starts the way it does when you press Start, so set it up to bank and gear up by itself.' })
+                ]),
+                schedule.steps.length
+                    ? PX.el('div', { className: 'sched-list' }, [PX.el('div', { className: 'sched-row sched-head' }, [
+                        PX.el('span'),
+                        PX.el('span', { className: 'field-label', text: 'Script' }),
+                        PX.el('span', { className: 'field-label', text: 'Run for' }),
+                        PX.el('span')
+                    ])].concat(stepRows))
+                    : PX.el('p', { className: 'field-note warn', text: 'Add at least one script, or the schedule starts nothing.' }),
+                PX.el('div', { className: 'sched-add' }, [addStep]),
+                toggle('Repeat the rotation', 'Off: the schedule ends after the last script', schedule.loop, (value) => setSchedule({ loop: value })),
+                PX.el('div', { className: 'field' }, [
+                    PX.el('span', { className: 'field-label', text: 'Timed jobs' }),
+                    PX.el('span', { className: 'field-note', text: 'Cut in on a timer, for example birdhouses every 4 hours. The rotation carries on afterwards with the time it had left. A job waits for a safe moment (out of combat and the Wilderness, not in an instance or on a boat) and tries again 15 minutes later if none comes.' })
+                ]),
+                schedule.jobs.length ? PX.el('div', { className: 'sched-list' }, jobRows) : null,
+                PX.el('div', { className: 'sched-add' }, [addJob])
+            ];
+            if (missing.length) {
+                parts.push(PX.el('span', { className: 'field-note warn', text: 'You don\u2019t have access to ' + missing.map((item) => item.scriptName || item.script).join(', ') + ' right now, so the schedule waits for it and won\u2019t start.' }));
+            }
+            if (!state.scripts.length) {
+                parts.push(PX.el('span', { className: 'field-note', text: state.scriptsError || 'Scripts you have from the store show here.' }));
+            }
+            parts.push(PX.el('span', { className: 'field-note', text: 'Each script uses its own settings from the client settings profile.' }));
+            return PX.el('section', { className: 'card card-wide' }, parts);
         }
 
         function worldControl(draft) {
@@ -387,8 +574,11 @@
                 PX.el('div', { className: 'editor-grid' }, [
                     PX.el('section', { className: 'card' }, [
                         PX.el('h3', { className: 'card-title' }, [PX.el('span', { className: 'step', text: '1' }), 'Script']),
-                        scriptControl(draft),
-                        toggle('Start after login', 'Off: the client opens and you press Start yourself', draft.startAfterLogin, (value) => change({ startAfterLogin: value })),
+                        modeControl(draft),
+                        draft.mode === 'schedule'
+                            ? PX.el('span', { className: 'field-note', text: 'Runs the scripts in the schedule below, in turn.' })
+                            : scriptControl(draft),
+                        toggle('Start after login', draft.mode === 'schedule' ? 'Off: the client opens and the schedule waits in the Script Queue' : 'Off: the client opens and you press Start yourself', draft.startAfterLogin, (value) => change({ startAfterLogin: value })),
                         field('Wait before starting', selectOf(DELAY_CHOICES, draft.delay, (value) => change({ delay: value })))
                     ]),
                     PX.el('section', { className: 'card' }, [
@@ -407,9 +597,12 @@
                         PX.el('div', { className: 'how-it-works' }, [
                             PX.el('strong', { text: 'How it works' }),
                             PX.el('br'),
-                            'The launcher hands this preset to the client as it opens. Once logged in, the client starts the script with these settings, the same as pressing Start yourself.'
+                            draft.mode === 'schedule'
+                                ? 'The launcher hands this preset to the client as it opens. Once logged in, the client puts the schedule in its Script Queue and starts it. Stop after stops the whole schedule.'
+                                : 'The launcher hands this preset to the client as it opens. Once logged in, the client starts the script with these settings, the same as pressing Start yourself.'
                         ])
-                    ])
+                    ]),
+                    draft.mode === 'schedule' ? scheduleCard(draft) : null
                 ])
             );
         }

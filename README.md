@@ -20,6 +20,11 @@ and Linux.
   username-and-password account, with your chosen memory, profile and optional SOCKS proxy.
 - **Gives each launch preset its own connection**: direct, a SOCKS proxy, or a VPN from a WireGuard
   config file. See [Per-preset VPN](#per-preset-vpn).
+- **Runs a schedule from a launch preset.** Instead of one script, a preset can rotate through
+  several (each for a set time or until it stops) and add timed jobs that cut in on a timer, such
+  as birdhouses every 4 hours. A timed job waits for a safe moment: out of combat and the Wilderness, not in an instance
+  or on a boat. The client runs the schedule in its Script Queue, and **Running now** shows the
+  current step and the next timed job.
 - **Shows your levels** from the public OSRS hiscores in a small panel over the video.
 - **Updates itself.** Windows and Linux install updates in place; on macOS it takes you to the
   download page.
@@ -77,6 +82,11 @@ and Linux.
   username-and-password account, with your chosen memory, profile and optional SOCKS proxy.
 - **Gives each launch preset its own connection**: direct, a SOCKS proxy, or a VPN from a WireGuard
   config file. See [Per-preset VPN](#per-preset-vpn).
+- **Runs a schedule from a launch preset.** Instead of one script, a preset can rotate through
+  several (each for a set time or until it stops) and add timed jobs that cut in on a timer, such
+  as birdhouses every 4 hours. A timed job waits for a safe moment: out of combat and the Wilderness, not in an instance
+  or on a boat. The client runs the schedule in its Script Queue, and **Running now** shows the
+  current step and the next timed job.
 - **Shows your levels** from the public OSRS hiscores in a small panel over the video.
 - **Updates itself.** Windows and Linux install updates in place; on macOS it takes you to the
   download page.
@@ -135,7 +145,8 @@ open the Temurin JDK 17 download page.
 - `~/.projectx/` holds the client jars, saved Jagex accounts (`accounts.json`), launcher settings
   (`resource_versions.json`) and the hiscores cache. The client keeps its own files here too.
 - The Project X sign-in is stored in the app's user-data folder (`projectx-session.json`), as are
-  launch presets (`launch-presets.json`) and saved WireGuard configs (`vpn/`). The
+  launch presets (`launch-presets.json`), saved WireGuard configs (`vpn/`) and the small status
+  files clients write about their schedules (`client-status/`). The
   log is `logs/main.log` there (macOS: `~/Library/Logs/projectx-launcher/main.log`). The menu's
   **Open** items take you to these.
 

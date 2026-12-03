@@ -62,14 +62,48 @@ function isLaunchOptions(value, requireAccount) {
 }
 
 const PRESET_KEYS = ['id', 'name', 'script', 'scriptName', 'startAfterLogin', 'delay', 'autoLogin', 'world', 'profile',
-    'ram', 'proxy', 'connection', 'vpn', 'breaks', 'stopAfterMinutes', 'whenStopped'];
+    'ram', 'proxy', 'connection', 'vpn', 'breaks', 'stopAfterMinutes', 'whenStopped', 'mode', 'schedule'];
+const SCHEDULE_ITEM_KEYS = ['script', 'scriptName', 'minutes', 'everyMinutes', 'firstAfterMinutes', 'maxWaitMinutes'];
+
+// A schedule's shape and sizes; presets.js keeps only the allowed values.
+function isScheduleInput(value) {
+    if (!isPlainObject(value) || !hasOnlyKeys(value, ['steps', 'jobs', 'loop'])) {
+        return false;
+    }
+    if (value.loop !== undefined && typeof value.loop !== 'boolean') {
+        return false;
+    }
+    for (const key of ['steps', 'jobs']) {
+        const list = value[key];
+        if (list === undefined) {
+            continue;
+        }
+        if (!Array.isArray(list) || list.length > 20) {
+            return false;
+        }
+        for (const item of list) {
+            if (!isPlainObject(item) || !hasOnlyKeys(item, SCHEDULE_ITEM_KEYS) || !isString(item.script, 80)) {
+                return false;
+            }
+            if (item.scriptName !== undefined && !isString(item.scriptName, 120)) {
+                return false;
+            }
+            for (const number of ['minutes', 'everyMinutes', 'firstAfterMinutes', 'maxWaitMinutes']) {
+                if (item[number] !== undefined && !Number.isInteger(item[number])) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
 
 // A preset from the renderer: the right shape and sizes. presets.js normalises the values.
 function isPresetInput(value) {
     if (!isPlainObject(value) || !hasOnlyKeys(value, PRESET_KEYS)) {
         return false;
     }
-    const strings = { name: 80, scriptName: 120, delay: 16, profile: 128, ram: 16, proxy: 512, connection: 16, breaks: 16, whenStopped: 16 };
+    const strings = { name: 80, scriptName: 120, delay: 16, profile: 128, ram: 16, proxy: 512, connection: 16, breaks: 16, whenStopped: 16, mode: 16 };
     for (const [key, max] of Object.entries(strings)) {
         if (value[key] !== undefined && !isString(value[key], max)) {
             return false;
@@ -87,6 +121,9 @@ function isPresetInput(value) {
         }
     }
     if (value.stopAfterMinutes !== undefined && !Number.isInteger(value.stopAfterMinutes)) {
+        return false;
+    }
+    if (value.schedule !== undefined && !isScheduleInput(value.schedule)) {
         return false;
     }
     // Only a reference to a saved config; the main process fills in what is shown from the store.

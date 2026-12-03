@@ -215,13 +215,116 @@ describe('running registry', () => {
         const child = new EventEmitter();
         child.kill = jest.fn();
         const id = registry.add(child, { label: 'osruney', presetName: 'Slayer', scriptName: 'AIO Fighter X Slayer' });
-        expect(registry.list()).toEqual([{ id, label: 'osruney', accountId: null, presetName: 'Slayer', scriptName: 'AIO Fighter X Slayer', startedAt: 5 }]);
+        expect(registry.list()).toEqual([{ id, label: 'osruney', accountId: null, presetName: 'Slayer', scriptName: 'AIO Fighter X Slayer', startedAt: 5, queue: null }]);
         expect(registry.close(id)).toEqual({ ok: true });
         expect(child.kill).toHaveBeenCalled();
         child.emit('exit', 0);
         expect(registry.list()).toEqual([]);
         expect(changes).toEqual([1, 0]);
         expect(registry.close(id).ok).toBe(false);
+    });
+
+    test('shows what the client\u2019s schedule is doing and removes its status file on exit', () => {
+        const files = {};
+        const removed = [];
+        const registry = createRunningRegistry({
+            log: quietLog,
+            now: () => 100000,
+            readFile: (file) => {
+                if (!(file in files)) {
+                    throw new Error('ENOENT');
+                }
+                return Buffer.from(files[file]);
+            },
+            removeFile: (file) => removed.push(file)
+        });
+        const child = new EventEmitter();
+        registry.add(child, { label: 'a', statusFile: 'S' });
+        expect(registry.list()[0].queue).toBeNull();
+
+        files.S = JSON.stringify({ running: true, plan: 'Launcher: Main', status: 'Step 1/2: Magic', nextJob: 'Birds in 2h', updatedAt: 90000 });
+        expect(registry.list()[0].queue).toEqual({ running: true, plan: 'Launcher: Main', status: 'Step 1/2: Magic', nextJob: 'Birds in 2h' });
+
+        files.S = JSON.stringify({ running: true, status: 'old', updatedAt: 100000 - 4 * 60 * 1000 });
+        expect(registry.list()[0].queue).toBeNull();
+
+        files.S = '{broken';
+        expect(registry.list()[0].queue).toBeNull();
+
+        child.emit('exit', 0);
+        expect(removed).toEqual(['S', 'S.tmp']);
+    });
+});
+
+describe('schedules', () => {
+    const { normaliseSchedule, startsWhat } = require('../src/main/presets');
+
+    test('keeps valid steps and jobs, drops the rest and defaults odd values', () => {
+        const schedule = normaliseSchedule({
+            steps: [
+                { script: 'AioMagicPlugin', scriptName: ' AIO   Magic ', minutes: 90 },
+                { script: 'bad name!' },
+                { script: 'FishingPlugin', minutes: 7 }
+            ],
+            jobs: [{ script: 'BirdhousePlugin', everyMinutes: 99, minutes: 0, firstAfterMinutes: 0, maxWaitMinutes: 15 }],
+            loop: false
+        });
+        expect(schedule).toEqual({
+            steps: [
+                { script: 'AioMagicPlugin', scriptName: 'AIO Magic', minutes: 90 },
+                { script: 'FishingPlugin', scriptName: '', minutes: 60 }
+            ],
+            jobs: [{ script: 'BirdhousePlugin', scriptName: '', everyMinutes: 240, minutes: 0, firstAfterMinutes: 0, maxWaitMinutes: 15 }],
+            loop: false
+        });
+        expect(normaliseSchedule(null)).toEqual({ steps: [], jobs: [], loop: true });
+    });
+
+    test('a schedule preset hands the client a Script Queue plan instead of a script', () => {
+        const preset = normalisePreset({
+            name: 'Main',
+            script: 'OtherPlugin',
+            mode: 'schedule',
+            schedule: {
+                steps: [{ script: 'AioMagicPlugin', scriptName: 'AIO Magic', minutes: 120 }, { script: 'FishingPlugin', minutes: 0 }],
+                jobs: [{ script: 'BirdhousePlugin', scriptName: 'Birdhouses', everyMinutes: 240, minutes: 30 }]
+            }
+        });
+        const contract = toClientPreset(preset);
+        expect(contract.script).toBeNull();
+        expect(contract.startAfterLogin).toBe(true);
+        expect(contract.schedule).toEqual({
+            loop: true,
+            steps: [
+                { script: 'AioMagicPlugin', pluginName: 'AIO Magic', conditions: [{ type: 'MINUTES', minutes: 120 }], onFailure: 'SKIP' },
+                { script: 'FishingPlugin', pluginName: 'FishingPlugin', conditions: [], onFailure: 'SKIP' }
+            ],
+            timedJobs: [{
+                step: { script: 'BirdhousePlugin', pluginName: 'Birdhouses', conditions: [{ type: 'MINUTES', minutes: 30 }], onFailure: 'SKIP' },
+                everyMinutes: 240,
+                firstAfterMinutes: -1,
+                maxWaitMinutes: 10,
+                enabled: true
+            }]
+        });
+        expect(startsWhat(preset)).toBe('Schedule: AIO Magic, FishingPlugin');
+    });
+
+    test('an empty schedule starts nothing, and script mode never sends one', () => {
+        const empty = toClientPreset(normalisePreset({ mode: 'schedule', script: 'OtherPlugin' }));
+        expect(empty.schedule).toBeUndefined();
+        expect(empty.startAfterLogin).toBe(false);
+        const scriptMode = toClientPreset(normalisePreset({ script: 'OtherPlugin', schedule: { steps: [{ script: 'AioMagicPlugin' }] } }));
+        expect(scriptMode.schedule).toBeUndefined();
+        expect(scriptMode.script).toBe('OtherPlugin');
+    });
+
+    test('the argument check accepts a schedule and refuses odd shapes', () => {
+        const { isPresetInput } = require('../src/main/validate');
+        expect(isPresetInput({ name: 'x', mode: 'schedule', schedule: { steps: [{ script: 'A', minutes: 60 }], jobs: [], loop: true } })).toBe(true);
+        expect(isPresetInput({ name: 'x', schedule: { steps: 'A' } })).toBe(false);
+        expect(isPresetInput({ name: 'x', schedule: { steps: [{ script: 'A', evil: 1 }] } })).toBe(false);
+        expect(isPresetInput({ name: 'x', schedule: { steps: [{ script: 'A', minutes: '60' }] } })).toBe(false);
     });
 });
 

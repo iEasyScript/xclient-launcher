@@ -1862,3 +1862,70 @@ button {
         display: none;
     }
 }
+
+.card-wide {
+    grid-column: 1 / -1;
+}
+
+.sched-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sched-row {
+    display: grid;
+    grid-template-columns: 22px minmax(180px, 3fr) minmax(130px, 1fr) 112px;
+    gap: 8px;
+    align-items: center;
+}
+
+.sched-row.job {
+    grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(120px, 1fr)) auto;
+    align-items: end;
+}
+
+.sched-head {
+    margin-bottom: -4px;
+    text-align: left;
+}
+
+.sched-num {
+    color: var(--gold-hi);
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.sched-actions {
+    display: flex;
+    gap: 4px;
+}
+
+.sched-icon {
+    min-width: 32px;
+    padding: 7px 8px;
+}
+
+.sched-add {
+    display: flex;
+}
+
+.run-queue {
+    color: var(--gold-hi);
+}
+
+@media (max-width: 980px) {
+    .sched-head {
+        display: none;
+    }
+
+    .sched-row,
+    .sched-row.job {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .sched-num {
+        display: none;
+    }
+}

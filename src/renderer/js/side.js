@@ -34,6 +34,7 @@
 
     // The activity column: clients opened by this launcher, and recent updates.
     const LIVE_REFRESH_MS = 15 * 1000;
+    const QUEUE_REFRESH_MS = 10 * 1000;
 
     function perHour(value) {
         if (typeof value !== 'number' || value <= 0) {
@@ -127,6 +128,14 @@
             if (script && script.status) {
                 parts.push(PX.el('span', { className: 'run-note', text: script.status }));
             }
+            // What the client's schedule is doing, from its status file.
+            const queue = local && local.queue;
+            if (queue && (queue.running || queue.status)) {
+                parts.push(PX.el('span', { className: 'run-note run-queue', text: (queue.running ? '' : 'Schedule ended: ') + (queue.status || 'Schedule running') }));
+                if (queue.nextJob) {
+                    parts.push(PX.el('span', { className: 'run-note', text: 'Next timed job: ' + queue.nextJob }));
+                }
+            }
             const details = [];
             if (liveClient) {
                 details.push(liveLine(liveClient));
@@ -140,7 +149,7 @@
             if (details.length) {
                 parts.push(PX.el('span', { className: 'run-note', text: details.join(' \u00B7 ') }));
             }
-            if (!liveClient && local && liveNote === null) {
+            if (!liveClient && local && liveNote === null && !queue) {
                 parts.push(PX.el('span', { className: 'run-note', text: 'Live progress shows once it has logged in.' }));
             }
             const buttons = [];
@@ -231,6 +240,18 @@
                 }
             }, LIVE_REFRESH_MS);
             setInterval(renderRunning, CLOCK_MS);
+            // Schedule progress comes from files the clients write, so it is read again now and then.
+            setInterval(async () => {
+                if (document.hidden || clients.length === 0) {
+                    return;
+                }
+                try {
+                    const result = await PX.api.listRunning();
+                    setRunning(result && result.clients);
+                } catch (_) {
+                    // shown again on the next change
+                }
+            }, QUEUE_REFRESH_MS);
         }
 
         renderRunning();

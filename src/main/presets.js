@@ -24,6 +24,18 @@ const STOP_AFTER = [0, 60, 120, 180, 240, 360, 480];
 // direct: no connection of its own (the launcher-wide proxy setting applies, if there is one);
 // proxy: the preset's own SOCKS proxy; vpn: a WireGuard config run by the bundled helper.
 const CONNECTIONS = ['direct', 'proxy', 'vpn'];
+// script: start one script; schedule: run a rotation of scripts, with timed jobs cutting in.
+const MODES = ['script', 'schedule'];
+
+// Schedules. A step's or job's run time of 0 means "until the script stops by itself".
+const MAX_STEPS = 10;
+const MAX_JOBS = 5;
+const STEP_MINUTES = [0, 15, 30, 45, 60, 90, 120, 180, 240, 360, 480];
+const JOB_EVERY = [30, 60, 120, 180, 240, 360, 480, 720, 1440];
+const JOB_MINUTES = [0, 10, 15, 20, 30, 45, 60, 90, 120];
+// When a job first runs: -1 is one full interval after the schedule starts, 0 straight away.
+const JOB_FIRST = [-1, 0, 15, 30, 60, 120, 240];
+const JOB_WAIT = [5, 10, 15, 30, 60];
 
 // Play/break minute ranges handed to the client for each break choice.
 const BREAK_RANGES = {
@@ -46,7 +58,9 @@ const DEFAULT_PRESET = Object.freeze({
     vpn: null,
     breaks: 'keep',
     stopAfterMinutes: 0,
-    whenStopped: 'logout-close'
+    whenStopped: 'logout-close',
+    mode: 'script',
+    schedule: { steps: [], jobs: [], loop: true }
 });
 
 const INVISIBLE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202E\u2066-\u2069]/g;
@@ -89,6 +103,76 @@ function normaliseConnection(source, proxy, vpn) {
     return chosen;
 }
 
+function cleanText(value, max) {
+    const text = typeof value === 'string' ? value.replace(INVISIBLE, '').replace(/\s+/g, ' ').trim() : '';
+    return Array.from(text).slice(0, max).join('').trim();
+}
+
+// The script part shared by steps and jobs; null when it names no valid script.
+function scheduledScript(source) {
+    if (!isPlainObject(source) || typeof source.script !== 'string' || !INTERNAL_NAME.test(source.script)) {
+        return null;
+    }
+    return {
+        script: source.script,
+        scriptName: cleanText(source.scriptName, 80)
+    };
+}
+
+function normaliseSchedule(raw) {
+    const source = isPlainObject(raw) ? raw : {};
+    const steps = [];
+    for (const item of Array.isArray(source.steps) ? source.steps : []) {
+        const base = scheduledScript(item);
+        if (base && steps.length < MAX_STEPS) {
+            steps.push({ ...base, minutes: STEP_MINUTES.includes(item.minutes) ? item.minutes : 60 });
+        }
+    }
+    const jobs = [];
+    for (const item of Array.isArray(source.jobs) ? source.jobs : []) {
+        const base = scheduledScript(item);
+        if (base && jobs.length < MAX_JOBS) {
+            jobs.push({
+                ...base,
+                everyMinutes: JOB_EVERY.includes(item.everyMinutes) ? item.everyMinutes : 240,
+                minutes: JOB_MINUTES.includes(item.minutes) ? item.minutes : 30,
+                firstAfterMinutes: JOB_FIRST.includes(item.firstAfterMinutes) ? item.firstAfterMinutes : -1,
+                maxWaitMinutes: JOB_WAIT.includes(item.maxWaitMinutes) ? item.maxWaitMinutes : 10
+            });
+        }
+    }
+    return { steps, jobs, loop: typeof source.loop === 'boolean' ? source.loop : true };
+}
+
+// One step in the client's Script Queue form. The client finds the script by its internal name.
+function toQueueStep(item) {
+    return {
+        script: item.script,
+        pluginName: item.scriptName || item.script,
+        conditions: item.minutes > 0 ? [{ type: 'MINUTES', minutes: item.minutes }] : [],
+        onFailure: 'SKIP'
+    };
+}
+
+// The schedule as the client's Script Queue plan; null when it has no steps.
+function toClientSchedule(schedule) {
+    const s = normaliseSchedule(schedule);
+    if (s.steps.length === 0) {
+        return null;
+    }
+    return {
+        loop: s.loop,
+        steps: s.steps.map(toQueueStep),
+        timedJobs: s.jobs.map((job) => ({
+            step: toQueueStep(job),
+            everyMinutes: job.everyMinutes,
+            firstAfterMinutes: job.firstAfterMinutes,
+            maxWaitMinutes: job.maxWaitMinutes,
+            enabled: true
+        }))
+    };
+}
+
 function newPresetId() {
     return crypto.randomBytes(8).toString('hex');
 }
@@ -125,7 +209,9 @@ function normalisePreset(raw, id) {
         vpn: connection === 'vpn' ? vpn : null,
         breaks: pick(source.breaks, BREAKS, DEFAULT_PRESET.breaks),
         stopAfterMinutes: STOP_AFTER.includes(source.stopAfterMinutes) ? source.stopAfterMinutes : 0,
-        whenStopped: pick(source.whenStopped, WHEN_STOPPED, DEFAULT_PRESET.whenStopped)
+        whenStopped: pick(source.whenStopped, WHEN_STOPPED, DEFAULT_PRESET.whenStopped),
+        mode: pick(source.mode, MODES, 'script'),
+        schedule: normaliseSchedule(source.schedule)
     };
 }
 
@@ -161,11 +247,14 @@ function toClientPreset(preset) {
     const breaks = p.breaks === 'normal' || p.breaks === 'short'
         ? { mode: 'on', ...BREAK_RANGES[p.breaks] }
         : { mode: p.breaks };
-    return {
+    // A schedule takes the place of the single script; an empty one starts nothing.
+    const schedule = p.mode === 'schedule' ? toClientSchedule(p.schedule) : null;
+    const script = p.mode === 'schedule' ? null : p.script;
+    const contract = {
         v: 1,
         name: p.name,
-        script: p.script,
-        startAfterLogin: Boolean(p.script) && p.startAfterLogin,
+        script,
+        startAfterLogin: Boolean(script || schedule) && p.startAfterLogin,
         startDelaySeconds: p.delay === 'random' ? { min: 10, max: 60 } : { min: 0, max: 0 },
         autoLogin: p.autoLogin,
         world: p.world.mode === 'world' ? { mode: 'world', number: p.world.number } : { mode: p.world.mode },
@@ -173,6 +262,19 @@ function toClientPreset(preset) {
         stopAfterMinutes: p.stopAfterMinutes,
         whenStopped: p.whenStopped
     };
+    if (schedule) {
+        contract.schedule = schedule;
+    }
+    return contract;
+}
+
+// What a preset starts, for the log and the "Running now" panel.
+function startsWhat(preset) {
+    const p = normalisePreset(preset, preset && preset.id);
+    if (p.mode === 'schedule') {
+        return p.schedule.steps.length ? 'Schedule: ' + p.schedule.steps.map((step) => step.scriptName || step.script).join(', ') : null;
+    }
+    return p.script ? p.scriptName || p.script : null;
 }
 
 function createPresetStore({ file, log }) {
@@ -261,7 +363,18 @@ module.exports = {
     WHEN_STOPPED,
     STOP_AFTER,
     CONNECTIONS,
+    MODES,
+    MAX_STEPS,
+    MAX_JOBS,
+    STEP_MINUTES,
+    JOB_EVERY,
+    JOB_MINUTES,
+    JOB_FIRST,
+    JOB_WAIT,
     DEFAULT_PRESET,
+    normaliseSchedule,
+    toClientSchedule,
+    startsWhat,
     isPresetId,
     normalisePreset,
     normaliseStore,
