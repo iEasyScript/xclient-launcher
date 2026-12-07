@@ -94,7 +94,38 @@ function forDisplay(list) {
     return result;
 }
 
-function createAccountsStore({ file, fetch: fetchImpl, log, now = () => new Date() }) {
+// deletedFile (optional) lists the account ids the player deleted. Jagex keeps returning every
+// character on a login, a banned one included, so without it each refresh (one runs at every
+// launcher start) put deleted accounts straight back. "Remove all" clears it.
+function createAccountsStore({ file, deletedFile, fetch: fetchImpl, log, now = () => new Date() }) {
+    function readDeleted() {
+        if (!deletedFile) {
+            return new Set();
+        }
+        const result = readJson(deletedFile);
+        if (result.status !== 'ok' || !Array.isArray(result.value)) {
+            return new Set();
+        }
+        return new Set(result.value.filter((id) => typeof id === 'string' && id));
+    }
+
+    function writeDeleted(ids) {
+        if (!deletedFile) {
+            return;
+        }
+        if (ids.size === 0) {
+            try {
+                fs.unlinkSync(deletedFile);
+            } catch (err) {
+                if (err.code !== 'ENOENT') {
+                    log.warn('Could not clear the deleted accounts list: ' + err.message);
+                }
+            }
+            return;
+        }
+        writeJson(deletedFile, [...ids].sort());
+    }
+
     function read() {
         const result = readJson(file);
         if (result.status === 'ok' && !Array.isArray(result.value)) {
@@ -159,7 +190,9 @@ function createAccountsStore({ file, fetch: fetchImpl, log, now = () => new Date
             log.error('accounts.json is unreadable, so the new accounts were not saved over it');
             return { ok: false, error: 'accounts.json is unreadable, so it was left untouched.' };
         }
-        const merged = mergeCharacters(existing, characters, sessionId, now().toISOString());
+        const deleted = readDeleted();
+        const wanted = Array.isArray(characters) ? characters.filter((c) => !deleted.has(idOf(c))) : characters;
+        const merged = mergeCharacters(existing, wanted, sessionId, now().toISOString());
         if (merged.added === 0 && merged.updated === 0) {
             log.info('Jagex accounts already up to date');
             return { ok: true, added: 0, updated: 0 };
@@ -221,6 +254,13 @@ function createAccountsStore({ file, fetch: fetchImpl, log, now = () => new Date
             return { ok: false, error: 'Account not found' };
         }
         write(remaining);
+        const deleted = readDeleted();
+        deleted.add(accountId);
+        try {
+            writeDeleted(deleted);
+        } catch (err) {
+            log.warn('Could not remember the deleted account: ' + err.message);
+        }
         log.info('Deleted a saved Jagex account');
         return { ok: true };
     }
@@ -232,6 +272,12 @@ function createAccountsStore({ file, fetch: fetchImpl, log, now = () => new Date
             if (err.code !== 'ENOENT') {
                 return { ok: false, error: err.message };
             }
+        }
+        // A fresh start: signing in again brings back every character, deleted ones included.
+        try {
+            writeDeleted(new Set());
+        } catch (err) {
+            log.warn('Could not clear the deleted accounts list: ' + err.message);
         }
         log.info('Removed all saved Jagex accounts');
         return { ok: true };

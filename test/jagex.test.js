@@ -120,6 +120,40 @@ describe('accounts store', () => {
         expect(log.all()).not.toContain('sess-a-secret');
     });
 
+    test('a deleted account stays deleted when Jagex returns it again, until remove-all', async () => {
+        const dir = makeTempDir();
+        const file = path.join(dir, 'accounts.json');
+        const deletedFile = path.join(dir, 'deleted-accounts.json');
+        const fetch = makeFetch(() => jsonResponse(200, [
+            { accountId: '111', displayName: 'Banned One' },
+            { accountId: '112', displayName: 'Still Fine' }
+        ]));
+        const store = createAccountsStore({ file, deletedFile, fetch, log: makeLog(), now: () => new Date(NOW) });
+        await store.fetchAndMerge('sess-a');
+        expect(readJsonFile(file).map((a) => a.accountId)).toEqual(['111', '112']);
+
+        expect(store.deleteAccount('111')).toEqual({ ok: true });
+        expect(readJsonFile(deletedFile)).toEqual(['111']);
+        // the background refresh at launcher start, and a new sign-in, both skip it
+        await expect(store.refreshAll()).resolves.toMatchObject({ ok: true });
+        await store.fetchAndMerge('sess-a');
+        expect(readJsonFile(file).map((a) => a.accountId)).toEqual(['112']);
+
+        // remove-all is a fresh start: signing in again brings everything back
+        expect(store.removeAll()).toEqual({ ok: true });
+        expect(fs.existsSync(deletedFile)).toBe(false);
+        await store.fetchAndMerge('sess-a');
+        expect(readJsonFile(file).map((a) => a.accountId).sort()).toEqual(['111', '112']);
+    });
+
+    test('without a deleted-accounts file the store behaves as before', async () => {
+        const { file, store } = setup(() => jsonResponse(200, [{ accountId: '111', displayName: 'Iron Wick' }]));
+        await store.fetchAndMerge('sess-a');
+        expect(store.deleteAccount('111')).toEqual({ ok: true });
+        await store.fetchAndMerge('sess-a');
+        expect(readJsonFile(file).map((a) => a.accountId)).toEqual(['111']);
+    });
+
     test('refresh asks every distinct session once and returns the re-read list', async () => {
         const { file, store, fetch } = setup((url, options) => {
             const session = options.headers.Authorization.slice('Bearer '.length);

@@ -99,7 +99,7 @@ function start() {
         log
     });
     const client = createClientService({ paths, settings, siteUrl, fetch: fetchImpl, log });
-    const accounts = createAccountsStore({ file: paths.accountsFile, fetch: fetchImpl, log });
+    const accounts = createAccountsStore({ file: paths.accountsFile, deletedFile: paths.deletedAccountsFile, fetch: fetchImpl, log });
     const hiscores = createHiscoresService({ fetch: fetchImpl, cacheFile: paths.hiscoresCacheFile, log, userAgent });
     const presets = createPresetStore({ file: path.join(app.getPath('userData'), 'launch-presets.json'), log });
     const siteData = createSiteData({ fetch: fetchImpl, siteUrl, readToken: () => account.readToken(), log });

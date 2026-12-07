@@ -172,7 +172,8 @@ function createOperations(ctx) {
             const confirmed = await confirm({
                 title: 'Delete account?',
                 message: 'Delete account?',
-                detail: 'This permanently removes the account from the launcher. This cannot be undone.',
+                detail: 'This removes the account from the launcher, and it stays removed when the launcher refreshes your '
+                    + 'accounts from Jagex. To get it back later, use "Remove All" and sign in again.',
                 buttons: ['Cancel', 'Delete'],
                 defaultId: 0,
                 cancelId: 0,

@@ -13,6 +13,8 @@ function createPaths(home = os.homedir()) {
         projectxDir,
         runeliteDir,
         accountsFile: path.join(projectxDir, 'accounts.json'),
+        // Characters the player deleted, so a refresh from Jagex does not bring them back.
+        deletedAccountsFile: path.join(projectxDir, 'deleted-accounts.json'),
         settingsFile: path.join(projectxDir, 'resource_versions.json'),
         nonJagexProfileFile: path.join(projectxDir, 'non-jagex-preferred-profile.json'),
         hiscoresCacheFile: path.join(projectxDir, 'hiscores-cache.json'),
