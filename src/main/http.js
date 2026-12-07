@@ -54,14 +54,63 @@ function withUserAgent(fetchImpl, userAgent, applies) {
     };
 }
 
+// A failure of the proxy itself (the system proxy is down or gone), not of the site.
+function isProxyError(err) {
+    const text = err && (err.message || String(err));
+    return typeof text === 'string' && /ERR_(PROXY|TUNNEL_CONNECTION_FAILED|MANDATORY_PROXY|PAC_)/.test(text);
+}
+
 // Inside Electron, requests go through Chromium's network stack so the system proxy settings
 // apply; no cookies are kept and nothing is served from the HTTP cache. Plain Node (the tests)
 // uses the global fetch. Our User-Agent goes on requests for which isOwnUrl(url) is true.
-function createAppFetch({ net, userAgent, isOwnUrl }) {
-    const base = net && typeof net.fetch === 'function'
+// directFetch (optional) goes out without any proxy: a request that fails on the system proxy
+// itself is tried once that way, since a proxy left behind in Windows settings (browsers like
+// Firefox ignore it) otherwise kept the launcher off the internet while the browser worked.
+function createAppFetch({ net, userAgent, isOwnUrl, directFetch, log }) {
+    const viaSystem = net && typeof net.fetch === 'function'
         ? (url, options = {}) => net.fetch(url, { cache: 'no-store', credentials: 'omit', ...options })
         : (url, options) => globalThis.fetch(url, options);
+    const base = typeof directFetch !== 'function' ? viaSystem : async (url, options = {}) => {
+        try {
+            return await viaSystem(url, options);
+        } catch (err) {
+            if (!isProxyError(err) || (options.signal && options.signal.aborted)) {
+                throw err;
+            }
+            if (log) {
+                log.warn('The system proxy failed (' + errorMessage(err) + '); trying without it');
+            }
+            return directFetch(url, options);
+        }
+    };
     return withUserAgent(base, userAgent, isOwnUrl);
+}
+
+// What to tell a player when a request to the site failed before any answer, by the network
+// error: DNS, a proxy, HTTPS interception (antivirus) or a block on this computer, a timeout.
+// The code goes on the end so a support report shows it.
+function networkHint(err, site = 'xclient.dev') {
+    const text = errorMessage(err);
+    const code = (text.match(/net::ERR_[A-Z_]+/) || text.match(/\b(E[A-Z]{3,}|UND_ERR_[A-Z_]+)\b/) || [''])[0];
+    let hint;
+    if (/NAME_NOT_RESOLVED|NAME_RESOLUTION|ENOTFOUND|EAI_AGAIN|DNS/.test(text)) {
+        hint = 'Your computer could not look up ' + site + '. Your internet provider\'s DNS may be failing or blocking it: '
+            + 'try again in a minute, or switch your DNS to 1.1.1.1 or 8.8.8.8.';
+    } else if (isProxyError(err)) {
+        hint = 'The proxy in your Windows internet settings is not working. Turn it off in Settings > Network & internet > Proxy, then try again.';
+    } else if (/CERT|SSL|TLS|ERR_BAD_SSL|UNABLE_TO_VERIFY|SELF_SIGNED/.test(text)) {
+        hint = 'A secure connection to ' + site + ' could not be made. Antivirus "HTTPS scanning" or a wrong clock on this computer '
+            + 'usually causes this: check your date and time, or allow Project X Launcher in your antivirus.';
+    } else if (/timed out|TIMED_OUT|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT/i.test(text)) {
+        hint = site + ' did not answer in time. A firewall or antivirus may be holding the launcher back: allow Project X Launcher, then try again.';
+    } else if (/BLOCKED|ACCESS_DENIED|CONNECTION_REFUSED|CONNECTION_RESET|CONNECTION_CLOSED|ECONNREFUSED|ECONNRESET|ADDRESS_UNREACHABLE|INTERNET_DISCONNECTED/.test(text)) {
+        hint = 'Something on this computer stopped the launcher connecting (a firewall, antivirus or VPN). Allow Project X Launcher, then try again.';
+    } else {
+        hint = 'Could not reach the Project X site. Check your internet connection and try again.';
+    }
+    const lead = 'Could not reach the Project X site. ';
+    const full = hint.startsWith(lead) ? hint : lead + hint;
+    return code ? full + ' (' + code + ')' : full;
 }
 
 function errorMessage(err) {
@@ -74,4 +123,4 @@ function errorMessage(err) {
     return err.message || String(err);
 }
 
-module.exports = { DEFAULT_TIMEOUT_MS, request, withUserAgent, createAppFetch, errorMessage };
+module.exports = { DEFAULT_TIMEOUT_MS, request, withUserAgent, createAppFetch, errorMessage, isProxyError, networkHint };

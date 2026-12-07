@@ -1,6 +1,6 @@
 'use strict';
 
-const { request, withUserAgent, createAppFetch } = require('../src/main/http');
+const { request, withUserAgent, createAppFetch, networkHint, isProxyError } = require('../src/main/http');
 const { resolveCurrentVersion } = require('../src/main/client-versions');
 const { createHiscoresService } = require('../src/main/hiscores-service');
 const { makeFetch, makeLog, makeTempDir, cleanupTempDirs } = require('./helpers');
@@ -118,5 +118,35 @@ describe('User-Agent', () => {
         const service = createHiscoresService({ fetch, log: makeLog(), userAgent: 'ProjectXLauncher/2.0.0', sleep: async () => {} });
         await service.lookup('Alpha', false);
         expect(fetch.calls[0].options.headers['User-Agent']).toBe('ProjectXLauncher/2.0.0');
+    });
+});
+
+describe('network failures', () => {
+    test('the hint names the cause and keeps the code', () => {
+        expect(networkHint(new Error('net::ERR_NAME_NOT_RESOLVED'))).toMatch(/could not look up xclient\.dev.*\(net::ERR_NAME_NOT_RESOLVED\)$/);
+        expect(networkHint(new Error('net::ERR_PROXY_CONNECTION_FAILED'))).toMatch(/proxy/);
+        expect(networkHint(new Error('net::ERR_CERT_AUTHORITY_INVALID'))).toMatch(/secure connection/);
+        expect(networkHint(new Error('Request timed out'))).toMatch(/did not answer in time/);
+        expect(networkHint(new Error('net::ERR_CONNECTION_RESET'))).toMatch(/firewall, antivirus or VPN/);
+        expect(networkHint(new Error('something else'))).toBe('Could not reach the Project X site. Check your internet connection and try again.');
+    });
+
+    test('a request that fails on the system proxy is tried once without it', async () => {
+        const net = { fetch: jest.fn(() => Promise.reject(new Error('net::ERR_PROXY_CONNECTION_FAILED'))) };
+        const directFetch = jest.fn(() => Promise.resolve({ status: 200 }));
+        const log = makeLog();
+        const fetch = createAppFetch({ net, userAgent: 'UA', isOwnUrl: () => true, directFetch, log });
+        await expect(fetch('https://xclient.dev/api/v1/pair/start')).resolves.toEqual({ status: 200 });
+        expect(directFetch).toHaveBeenCalledTimes(1);
+        expect(log.all()).toContain('trying without it');
+    });
+
+    test('other failures are not retried', async () => {
+        const net = { fetch: jest.fn(() => Promise.reject(new Error('net::ERR_NAME_NOT_RESOLVED'))) };
+        const directFetch = jest.fn();
+        const fetch = createAppFetch({ net, userAgent: 'UA', isOwnUrl: () => true, directFetch });
+        await expect(fetch('https://xclient.dev/')).rejects.toThrow('ERR_NAME_NOT_RESOLVED');
+        expect(directFetch).not.toHaveBeenCalled();
+        expect(isProxyError(new Error('net::ERR_TUNNEL_CONNECTION_FAILED'))).toBe(true);
     });
 });

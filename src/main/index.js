@@ -85,7 +85,27 @@ function start() {
     const userAgent = 'ProjectXLauncher/' + app.getVersion();
     // Jagex and GitHub requests keep the network stack's own User-Agent.
     const ownPrefixes = [siteUrl + '/', LAUNCHER_FEED_URL, HISCORES_URL];
-    const fetchImpl = createAppFetch({ net, userAgent, isOwnUrl: (url) => ownPrefixes.some((prefix) => url.startsWith(prefix)) });
+    // Addresses are looked up the way Chrome does (secure DNS when it works, else the system's), so
+    // an internet provider whose DNS fails for xclient.dev no longer stops the launcher while the
+    // browser works. A request that fails on the system proxy is tried once without it.
+    try {
+        app.configureHostResolver({
+            secureDnsMode: 'automatic',
+            secureDnsServers: ['https://cloudflare-dns.com/dns-query', 'https://dns.google/dns-query']
+        });
+    } catch (err) {
+        log.warn('Could not set up secure DNS: ' + err.message);
+    }
+    const directSession = session.fromPartition('px-direct');
+    directSession.setProxy({ mode: 'direct' }).catch((err) => log.warn('Could not set up the direct connection: ' + err.message));
+    const directFetch = (url, options = {}) => directSession.fetch(url, { cache: 'no-store', credentials: 'omit', ...options });
+    const fetchImpl = createAppFetch({
+        net,
+        userAgent,
+        isOwnUrl: (url) => ownPrefixes.some((prefix) => url.startsWith(prefix)),
+        directFetch,
+        log
+    });
     const settings = createSettingsStore({ file: paths.settingsFile, log });
     const nicknames = createNicknameStore({ settings });
     const openUrl = createUrlOpener({ openExternal: (url) => shell.openExternal(url), spawn: childProcess.spawn, log });

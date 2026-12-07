@@ -3,7 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const { readJson, writeJson, isPlainObject } = require('./fsutil');
-const { request, errorMessage } = require('./http');
+const { request, errorMessage, networkHint } = require('./http');
 const { isSiteUrl } = require('./site');
 
 const SESSION_MODE = 0o600;
@@ -167,7 +167,7 @@ function createAccountService(options) {
             });
         } catch (err) {
             log.warn('Could not start a sign-in: ' + errorMessage(err));
-            return { ok: false, error: 'Could not reach the Project X site. Check your internet connection and try again.' };
+            return { ok: false, error: networkHint(err) };
         }
         const body = response.body;
         if (response.status !== 200 || !body || typeof body.deviceCode !== 'string' || !body.deviceCode) {
