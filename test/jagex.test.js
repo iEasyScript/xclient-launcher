@@ -293,6 +293,7 @@ describe('Jagex sign-in flow', () => {
     function fakeBrowser() {
         const page = new EventEmitter();
         const mainFrame = { url: () => page.currentUrl };
+        page.mainFrame = () => mainFrame;
         page.currentUrl = 'about:blank';
         page.gotos = [];
         page.routes = [];
@@ -305,6 +306,21 @@ describe('Jagex sign-in flow', () => {
         page.navigate = (url) => {
             page.currentUrl = url;
             page.emit('framenavigated', mainFrame);
+        };
+        page.asks = (url, { frame = mainFrame, navigation = true, errorText } = {}) => {
+            const req = {
+                url: () => url,
+                frame: () => frame,
+                isNavigationRequest: () => navigation,
+                failure: () => (errorText ? { errorText } : null)
+            };
+            page.emit('request', req);
+            if (errorText) {
+                page.emit('requestfailed', req);
+                if (errorText !== 'net::ERR_ABORTED') {
+                    page.navigate('chrome-error://chromewebdata/');
+                }
+            }
         };
         const browser = new EventEmitter();
         browser.close = jest.fn(async () => {});
@@ -364,6 +380,73 @@ describe('Jagex sign-in flow', () => {
         for (const secret of [...SECRETS, 'VERIFIER-SECRET']) {
             expect(logged).not.toContain(secret);
         }
+    });
+
+    const REDIRECT = 'https://secure.runescape.com/m=weblogin/launcher-redirect?code=CODE-SECRET-1&state=STATE123';
+
+    test('signs in even when the redirect page cannot be reached', async () => {
+        const { promise, page, fetch, log } = setup();
+        await ready(page);
+        page.asks(REDIRECT, { errorText: 'net::ERR_NAME_NOT_RESOLVED' });
+        for (let i = 0; i < 20 && page.gotos.length < 2; i++) {
+            await flush();
+        }
+        expect(page.gotos).toHaveLength(2);
+        page.navigate('http://localhost/#code=ignored&id_token=IDTOKEN-TWO&state=STATE123');
+        await expect(promise).resolves.toEqual({ ok: true, added: 2, updated: 0 });
+        expect(fetch.calls.filter((call) => call.url === oauth.TOKEN_URL)).toHaveLength(1);
+        expect(log.all()).toContain('did not load: secure.runescape.com (ERR_NAME_NOT_RESOLVED)');
+        for (const secret of SECRETS) {
+            expect(log.all()).not.toContain(secret);
+        }
+    });
+
+    test('a redirect seen as a request and then as a loaded page is used once', async () => {
+        const { promise, page, fetch } = setup();
+        await ready(page);
+        page.asks(REDIRECT);
+        page.navigate(REDIRECT);
+        for (let i = 0; i < 20 && page.gotos.length < 2; i++) {
+            await flush();
+        }
+        page.navigate('http://localhost/#id_token=IDTOKEN-TWO&state=STATE123');
+        await promise;
+        expect(fetch.calls.filter((call) => call.url === oauth.TOKEN_URL)).toHaveLength(1);
+        expect(page.gotos).toHaveLength(2);
+    });
+
+    test('only page loads of the sign-in tab are read', async () => {
+        const { promise, page, fetch } = setup();
+        await ready(page);
+        page.asks(REDIRECT, { navigation: false });
+        page.asks(REDIRECT, { frame: { url: () => REDIRECT } });
+        await flush();
+        expect(fetch.calls).toHaveLength(0);
+        page.emit('close');
+        await promise;
+    });
+
+    test('closing the browser after a page failed says which page and why', async () => {
+        const { promise, page, log } = setup();
+        await ready(page);
+        page.asks('https://account.jagex.com/en-GB/login?token=IDTOKEN-ONE', { errorText: 'net::ERR_TIMED_OUT' });
+        page.emit('close');
+        const result = await promise;
+        expect(result.ok).toBe(false);
+        expect(result.error).toContain('account.jagex.com');
+        expect(result.error).toContain('ERR_TIMED_OUT');
+        expect(log.all() + result.error).not.toContain('IDTOKEN-ONE');
+    });
+
+    test('a page that was left, or that loaded on a retry, is not reported as a failure', async () => {
+        const { promise, page, log } = setup();
+        await ready(page);
+        page.asks('https://account.jagex.com/a', { errorText: 'net::ERR_ABORTED' });
+        expect(log.all()).not.toContain('did not load');
+        page.asks('https://account.jagex.com/b', { errorText: 'net::ERR_CONNECTION_RESET' });
+        page.navigate('https://account.jagex.com/b');
+        page.emit('close');
+        await expect(promise).resolves.toEqual({ ok: false, error: MESSAGES.closed });
     });
 
     test('localhost requests are answered with the completion page', async () => {

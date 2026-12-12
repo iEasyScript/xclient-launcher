@@ -27,8 +27,31 @@ const MESSAGES = {
     launch: 'The browser could not be started for the Jagex sign-in.'
 };
 
+function pageFailedMessage({ host, reason }) {
+    return 'A Jagex sign-in page (' + host + ') could not be loaded: ' + reason
+        + '. Check your connection, VPN or DNS settings and try again.';
+}
+
 function isLocalhost(url) {
     return url.protocol === 'http:' && url.hostname === 'localhost';
+}
+
+// Page loads of the sign-in tab itself, not frames or files inside a page.
+function isPageLoad(page, req) {
+    try {
+        return req.isNavigationRequest() && req.frame() === page.mainFrame();
+    } catch (_) {
+        return false;
+    }
+}
+
+// The host only: the rest of these addresses can hold codes and tokens.
+function hostOf(url) {
+    try {
+        return new URL(url).hostname;
+    } catch (_) {
+        return 'unknown page';
+    }
 }
 
 // Drives a real browser through the Jagex sign-in. Secrets (codes, tokens, session ids, verifier)
@@ -70,6 +93,8 @@ async function runJagexLogin(deps) {
         let finished = false;
         let codeHandled = false;
         let tokenHandled = false;
+        // The last Jagex page that did not load, until another one does.
+        let failedPage = null;
 
         const timer = setTimeout(() => {
             log.warn('Jagex sign-in timed out');
@@ -143,11 +168,11 @@ async function runJagexLogin(deps) {
             return finish({ ok: true, added: merged.added, updated: merged.updated });
         }
 
-        async function onNavigation(frame) {
+        async function onAddress(url) {
             if (finished) {
                 return;
             }
-            const result = oauth.classifyNavigation(frame.url());
+            const result = oauth.classifyNavigation(url);
             if (!result) {
                 return;
             }
@@ -158,20 +183,52 @@ async function runJagexLogin(deps) {
             }
         }
 
-        page.on('framenavigated', (frame) => {
-            onNavigation(frame).catch((err) => {
+        function handleAddress(url) {
+            onAddress(url).catch((err) => {
                 log.error('Jagex sign-in error: ' + (err && err.name ? err.name : 'unknown'));
                 finish({ ok: false, error: MESSAGES.generic });
             });
+        }
+
+        function closedResult() {
+            return { ok: false, error: failedPage ? pageFailedMessage(failedPage) : MESSAGES.closed };
+        }
+
+        page.on('framenavigated', (frame) => {
+            const url = frame.url();
+            if (/^https?:/.test(url) && frame === page.mainFrame()) {
+                failedPage = null;
+            }
+            handleAddress(url);
+        });
+        // The code is in the address Jagex sends the browser to, so it is read as the browser asks for
+        // that page. Waiting for the page to load lost the sign-in whenever the page could not be reached.
+        page.on('request', (req) => {
+            if (isPageLoad(page, req)) {
+                handleAddress(req.url());
+            }
+        });
+        page.on('requestfailed', (req) => {
+            if (finished || !isPageLoad(page, req)) {
+                return;
+            }
+            const failure = req.failure();
+            const reason = String((failure && failure.errorText) || 'unknown error').replace(/^net::/, '');
+            // A page the browser left for another one, not a page that failed.
+            if (reason === 'ERR_ABORTED') {
+                return;
+            }
+            failedPage = { host: hostOf(req.url()), reason };
+            log.warn('Jagex sign-in page did not load: ' + failedPage.host + ' (' + reason + ')');
         });
         page.on('close', () => {
             if (!finished) {
                 log.info('Browser closed before the Jagex sign-in completed');
             }
-            finish({ ok: false, error: MESSAGES.closed });
+            finish(closedResult());
         });
         if (typeof browser.on === 'function') {
-            browser.on('disconnected', () => finish({ ok: false, error: MESSAGES.closed }));
+            browser.on('disconnected', () => finish(closedResult()));
         }
 
         Promise.resolve()
