@@ -233,6 +233,10 @@ function createWebsiteStart(deps) {
             if (wait > 0) {
                 await sleep(wait);
             }
+            // Getting here can take a while (a download, the gap), so ask again.
+            if (!saved.enabled) {
+                return { ok: false, error: 'Starting from the website was turned off.' };
+            }
             const options = settings.read();
             lastLaunchAt = now();
             const result = await launcher.launchJagex({

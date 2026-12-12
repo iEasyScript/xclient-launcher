@@ -62,7 +62,8 @@ function createSettingsStore({ file, log }) {
     }
 
     function write(settings) {
-        writeJson(file, settings);
+        // Owner only: it can hold a proxy's password.
+        writeJson(file, settings, { mode: 0o600 });
     }
 
     // Missing file: created with the four defaults. Corrupt file: backed up and defaults used in memory.

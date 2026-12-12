@@ -146,6 +146,19 @@ describe('starting clients from the website', () => {
         expect(bodyOf(t.fetch.calls.at(-1)).acks.at(-1)).toEqual({ id: 'start00003', ok: false, message: 'That account already has a client open.' });
     });
 
+    test('switched off while the client is still downloading, nothing is opened', async () => {
+        let starts = [];
+        const t = setup(() => jsonResponse(200, { starts }));
+        t.deps.client.listInstalled = () => [];
+        t.deps.client.download = async () => { t.service.setEnabled(false); return { ok: true }; };
+        t.service.setEnabled(true);
+        await t.service.poll();
+        starts = [{ id: 'start00001', presetId: itemNamed(t.fetch.calls[0], 'Mining') }];
+        await t.service.poll();
+        await t.service.idle();
+        expect(t.launches).toHaveLength(0);
+    });
+
     test('an unknown preset or a malformed start runs nothing', async () => {
         const t = setup(() => jsonResponse(200, { starts: [null, { id: '../x', presetId: 'a' }, { id: 'start00009', presetId: 'nope' }] }));
         t.service.setEnabled(true);

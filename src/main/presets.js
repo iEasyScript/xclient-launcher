@@ -288,7 +288,8 @@ function createPresetStore({ file, log }) {
 
     function write(store) {
         const clean = normaliseStore(store);
-        writeJson(file, clean);
+        // Owner only: a preset can hold a proxy's password.
+        writeJson(file, clean, { mode: 0o600 });
         return clean;
     }
 

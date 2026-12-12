@@ -235,7 +235,7 @@ describe('client download', () => {
         expect(fs.readdirSync(dir)).toEqual([]);
     });
 
-    test('without a checksum, a zip arriving in small chunks is accepted', async () => {
+    test('without a checksum, even a real zip is refused and nothing is kept', async () => {
         const dir = makeTempDir();
         const fetch = makeFetch(() => {
             const stream = new ReadableStream({
@@ -248,7 +248,9 @@ describe('client download', () => {
             return new Response(stream, { status: 200, headers: { 'content-type': 'application/java-archive' } });
         });
         const result = await downloadClient('2.0.0', { dir, siteUrl: SITE, env: {}, log: makeLog(), fetch });
-        expect(result.ok).toBe(true);
+        expect(result.ok).toBe(false);
+        expect(result.error).toContain('without its checksum');
+        expect(fs.readdirSync(dir)).toEqual([]);
     });
 
     test('refuses unsafe versions', async () => {
@@ -259,7 +261,8 @@ describe('client download', () => {
 
 describe('pruning old jars', () => {
     async function downloadInto(dir, version, env = {}) {
-        const fetch = makeFetch(() => jarResponse(Buffer.concat([ZIP, Buffer.from('jar')])));
+        const bytes = Buffer.concat([ZIP, Buffer.from('jar')]);
+        const fetch = makeFetch(() => jarResponse(bytes, { checksum: sha256(bytes) }));
         return downloadClient(version, { dir, siteUrl: SITE, env, log: makeLog(), fetch });
     }
 

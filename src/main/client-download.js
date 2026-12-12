@@ -140,12 +140,15 @@ async function downloadFromSource({ url, version, dir, fetchImpl, onProgress, co
                 report();
             }
         });
-        if (expected && written.sha256 !== expected) {
-            throw new Error('Checksum mismatch: expected ' + expected + ' but received ' + written.sha256);
-        }
-        // Without a checksum, at least make sure this is a jar and not an error page.
-        if (!expected && !written.head.equals(ZIP_SIGNATURE)) {
+        if (!written.head.equals(ZIP_SIGNATURE)) {
             throw new Error(NOT_A_JAR);
+        }
+        // The site always says what the file should be. This file is about to be run, so without that it is not kept.
+        if (!/^[a-f0-9]{64}$/.test(expected)) {
+            throw new Error('The download came without its checksum, so it could not be checked. Try again in a moment.');
+        }
+        if (written.sha256 !== expected) {
+            throw new Error('Checksum mismatch: expected ' + expected + ' but received ' + written.sha256);
         }
         fs.renameSync(tempPath, finalPath);
         return finalPath;
