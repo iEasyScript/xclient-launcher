@@ -54,6 +54,32 @@ function hostOf(url) {
     }
 }
 
+// Jagex ends the sign-in by redirecting the browser to http://localhost, where nothing is listening.
+// page.route is not asked about redirects, so on its own it left the player looking at a "can't reach
+// this page" error until the browser retried. The browser's own request interception does see them.
+async function answerLocalhost(page, onUrl) {
+    await page.route((url) => isLocalhost(url), (route) => route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: COMPLETE_PAGE
+    }));
+    const session = await page.context().newCDPSession(page);
+    session.on('Fetch.requestPaused', (event) => {
+        session.send('Fetch.fulfillRequest', {
+            requestId: event.requestId,
+            responseCode: 200,
+            responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
+            body: Buffer.from(COMPLETE_PAGE).toString('base64')
+        }).catch(() => {
+            // the window closed first
+        });
+        onUrl(event.request.url + (event.request.urlFragment || ''));
+    });
+    await session.send('Fetch.enable', {
+        patterns: [{ urlPattern: 'http://localhost/*', resourceType: 'Document', requestStage: 'Request' }]
+    });
+}
+
 // Drives a real browser through the Jagex sign-in. Secrets (codes, tokens, session ids, verifier)
 // are never logged; only the steps are.
 async function runJagexLogin(deps) {
@@ -95,6 +121,7 @@ async function runJagexLogin(deps) {
         let tokenHandled = false;
         // The last Jagex page that did not load, until another one does.
         let failedPage = null;
+        let localhostRetried = false;
 
         const timer = setTimeout(() => {
             log.warn('Jagex sign-in timed out');
@@ -165,7 +192,7 @@ async function runJagexLogin(deps) {
             if (!merged.ok) {
                 return finish({ ok: false, error: merged.error });
             }
-            return finish({ ok: true, added: merged.added, updated: merged.updated });
+            return finish(merged);
         }
 
         async function onAddress(url) {
@@ -218,7 +245,14 @@ async function runJagexLogin(deps) {
             if (reason === 'ERR_ABORTED') {
                 return;
             }
-            failedPage = { host: hostOf(req.url()), reason };
+            const host = hostOf(req.url());
+            if (host === 'localhost' && !localhostRetried) {
+                // Already signed in by now; asking again reaches our own page.
+                localhostRetried = true;
+                Promise.resolve().then(() => page.reload()).catch(() => {});
+                return;
+            }
+            failedPage = { host, reason };
             log.warn('Jagex sign-in page did not load: ' + failedPage.host + ' (' + reason + ')');
         });
         page.on('close', () => {
@@ -232,11 +266,9 @@ async function runJagexLogin(deps) {
         }
 
         Promise.resolve()
-            .then(() => page.route((url) => isLocalhost(url), (route) => route.fulfill({
-                status: 200,
-                contentType: 'text/html',
-                body: COMPLETE_PAGE
-            })))
+            .then(() => answerLocalhost(page, handleAddress).catch((err) => {
+                log.warn('Could not prepare the sign-in complete page: ' + (err && err.name ? err.name : 'unknown'));
+            }))
             .then(() => {
                 if (!finished) {
                     navigate(oauth.buildLoginUrl(pkce), 'sign-in');

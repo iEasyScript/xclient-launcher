@@ -37,6 +37,48 @@ function createOperations(ctx) {
 
     let jagexLoginRunning = false;
 
+    // A sign-in skips characters the player deleted, so ask about them rather than adding nothing
+    // and saying nothing. The session id stays here: it never goes to the window.
+    async function finishJagexLogin(result) {
+        if (!result || !result.ok) {
+            return result;
+        }
+        const skipped = result.skipped || [];
+        let { added, updated } = result;
+        if (skipped.length > 0) {
+            const one = skipped.length === 1;
+            const names = skipped.slice(0, 10).map((item) => item.displayName || 'A character with no name yet');
+            if (skipped.length > names.length) {
+                names.push('and ' + (skipped.length - names.length) + ' more');
+            }
+            const restore = await confirm({
+                type: 'question',
+                title: 'Add deleted accounts back?',
+                message: 'You deleted ' + (one ? 'this account' : 'these accounts') + ' from the launcher before. Add '
+                    + (one ? 'it' : 'them') + ' back?',
+                detail: names.join('\n'),
+                buttons: ['Keep deleted', 'Add back'],
+                defaultId: 1,
+                cancelId: 0,
+                confirmIndex: 1
+            });
+            if (restore) {
+                const restored = await accounts.restoreDeleted(skipped.map((item) => item.accountId), result.sessionId);
+                if (!restored.ok) {
+                    return restored;
+                }
+                added += restored.added;
+                updated += restored.updated;
+            }
+        } else if (result.returned === 0) {
+            return {
+                ok: false,
+                error: 'You signed in, but this Jagex account has no characters yet. Create one in the Jagex Launcher, then add it here.'
+            };
+        }
+        return { ok: true, added, updated };
+    }
+
     async function confirm(options) {
         const { confirmIndex, ...boxOptions } = options;
         try {
@@ -159,7 +201,7 @@ function createOperations(ctx) {
             }
             jagexLoginRunning = true;
             try {
-                return await runJagexLogin();
+                return await finishJagexLogin(await runJagexLogin());
             } catch (err) {
                 log.error('Jagex sign-in failed: ' + (err && err.name ? err.name : 'error'));
                 return { ok: false, error: 'An error occurred during the authentication flow.' };
@@ -173,7 +215,7 @@ function createOperations(ctx) {
                 title: 'Delete account?',
                 message: 'Delete account?',
                 detail: 'This removes the account from the launcher, and it stays removed when the launcher refreshes your '
-                    + 'accounts from Jagex. To get it back later, use "Remove All" and sign in again.',
+                    + 'accounts from Jagex. To get it back later, sign in to it again and choose "Add back".',
                 buttons: ['Cancel', 'Delete'],
                 defaultId: 0,
                 cancelId: 0,

@@ -148,6 +148,58 @@ describe('operations', () => {
         await expect(ops.confirmOutdated('1.0.0', '2.0.0')).resolves.toBe('latest');
     });
 
+    describe('signing in to a Jagex account with deleted characters', () => {
+        async function signIn({ answer, characters = [{ accountId: '111', displayName: 'Iron Wick' }], remove = ['111'] }) {
+            const dir = makeTempDir();
+            const fetch = async () => ({ ok: true, status: 200, headers: new Map(), text: async () => JSON.stringify(characters), json: async () => characters });
+            const accounts = createAccountsStore({
+                file: path.join(dir, 'accounts.json'),
+                deletedFile: path.join(dir, 'deleted-accounts.json'),
+                fetch,
+                log: makeLog()
+            });
+            await accounts.fetchAndMerge('session-one');
+            remove.forEach((id) => accounts.deleteAccount(id));
+            const messageBox = jest.fn(async () => ({ response: answer }));
+            const ops = createOperations({
+                log: makeLog(),
+                messageBox,
+                accounts,
+                runJagexLogin: () => accounts.fetchAndMerge('session-two'),
+                paths: createPaths(dir)
+            });
+            const result = await ops.addJagexAccounts();
+            return { result, messageBox, ids: accounts.listForDisplay().accounts.map((a) => a.accountId) };
+        }
+
+        test('adds them back when the player says so', async () => {
+            const { result, messageBox, ids } = await signIn({ answer: 1 });
+            expect(result).toEqual({ ok: true, added: 1, updated: 0 });
+            expect(messageBox).toHaveBeenCalledTimes(1);
+            expect(messageBox.mock.calls[0][0]).toMatchObject({ detail: 'Iron Wick', buttons: ['Keep deleted', 'Add back'] });
+            expect(ids).toEqual(['111']);
+        });
+
+        test('keeps them deleted otherwise', async () => {
+            const { result, ids } = await signIn({ answer: 0 });
+            expect(result).toEqual({ ok: true, added: 0, updated: 0 });
+            expect(ids).toEqual([]);
+        });
+
+        test('asks nothing when none were deleted, and never hands the session to the window', async () => {
+            const { result, messageBox, ids } = await signIn({ answer: 0, remove: [] });
+            expect(messageBox).not.toHaveBeenCalled();
+            expect(result).toEqual({ ok: true, added: 0, updated: 1 });
+            expect(ids).toEqual(['111']);
+        });
+
+        test('says so when the Jagex account has no characters', async () => {
+            const { result } = await signIn({ answer: 0, characters: [], remove: [] });
+            expect(result.ok).toBe(false);
+            expect(result.error).toContain('no characters');
+        });
+    });
+
     test('only one Jagex sign-in at a time', async () => {
         const home = makeTempDir();
         let release;
@@ -156,7 +208,7 @@ describe('operations', () => {
         const first = ops.addJagexAccounts();
         await expect(ops.addJagexAccounts()).resolves.toMatchObject({ ok: false });
         release();
-        await expect(first).resolves.toEqual({ ok: true });
+        await expect(first).resolves.toMatchObject({ ok: true });
         expect(runJagexLogin).toHaveBeenCalledTimes(1);
     });
 });

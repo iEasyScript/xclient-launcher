@@ -93,13 +93,13 @@ describe('accounts store', () => {
 
     test('fetch-and-merge writes only when something changed', async () => {
         const { file, store, fetch } = setup(() => jsonResponse(200, [{ accountId: '111', displayName: 'Iron Wick' }]));
-        await expect(store.fetchAndMerge('sess-a')).resolves.toEqual({ ok: true, added: 1, updated: 0 });
+        await expect(store.fetchAndMerge('sess-a')).resolves.toMatchObject({ ok: true, added: 1, updated: 0 });
         expect(fetch.calls[0].url).toBe('https://auth.jagex.com/game-session/v1/accounts');
         expect(fetch.calls[0].options.headers.Authorization).toBe('Bearer sess-a');
         const mtime = fs.statSync(file).mtimeMs;
         const text = fs.readFileSync(file, 'utf8');
         expect(text).toContain('\n  {');
-        await expect(store.fetchAndMerge('sess-a')).resolves.toEqual({ ok: true, added: 0, updated: 0 });
+        await expect(store.fetchAndMerge('sess-a')).resolves.toMatchObject({ ok: true, added: 0, updated: 0 });
         expect(fs.statSync(file).mtimeMs).toBe(mtime);
         if (process.platform !== 'win32') {
             expect(fs.statSync(file).mode & 0o777).toBe(0o600);
@@ -138,6 +138,14 @@ describe('accounts store', () => {
         await expect(store.refreshAll()).resolves.toMatchObject({ ok: true });
         await store.fetchAndMerge('sess-a');
         expect(readJsonFile(file).map((a) => a.accountId)).toEqual(['112']);
+
+        // the sign-in says what it skipped, and the player can have it back
+        const again = await store.fetchAndMerge('sess-a');
+        expect(again).toMatchObject({ ok: true, added: 0, returned: 2, skipped: [{ accountId: '111', displayName: 'Banned One' }] });
+        await expect(store.restoreDeleted(['111'], 'sess-a')).resolves.toMatchObject({ ok: true, added: 1, skipped: [] });
+        await store.refreshAll();
+        expect(readJsonFile(file).map((a) => a.accountId).sort()).toEqual(['111', '112']);
+        expect(store.deleteAccount('111')).toEqual({ ok: true });
 
         // remove-all is a fresh start: signing in again brings everything back
         expect(store.removeAll()).toEqual({ ok: true });
@@ -303,6 +311,11 @@ describe('Jagex sign-in flow', () => {
         page.route = jest.fn(async (matcher, handler) => {
             page.routes.push({ matcher, handler });
         });
+        page.reload = jest.fn(async () => {});
+        const cdp = new EventEmitter();
+        cdp.send = jest.fn(async () => ({}));
+        page.cdp = cdp;
+        page.context = () => ({ newCDPSession: async () => cdp });
         page.navigate = (url) => {
             page.currentUrl = url;
             page.emit('framenavigated', mainFrame);
@@ -399,6 +412,35 @@ describe('Jagex sign-in flow', () => {
         for (const secret of SECRETS) {
             expect(log.all()).not.toContain(secret);
         }
+    });
+
+    test('the redirect to localhost is answered with our page and finishes the sign-in', async () => {
+        const { promise, page, log } = setup();
+        await ready(page);
+        expect(page.cdp.send).toHaveBeenCalledWith('Fetch.enable', expect.objectContaining({
+            patterns: [expect.objectContaining({ urlPattern: 'http://localhost/*' })]
+        }));
+        page.cdp.emit('Fetch.requestPaused', {
+            requestId: 'r1',
+            request: { url: 'http://localhost/', urlFragment: '#code=x&id_token=IDTOKEN-TWO&state=STATE123' }
+        });
+        await expect(promise).resolves.toMatchObject({ ok: true, added: 2 });
+        const [, answer] = page.cdp.send.mock.calls.find(([method]) => method === 'Fetch.fulfillRequest');
+        expect(Buffer.from(answer.body, 'base64').toString()).toBe(COMPLETE_PAGE);
+        for (const secret of SECRETS) {
+            expect(log.all()).not.toContain(secret);
+        }
+    });
+
+    test('a refused localhost page is asked for again, not reported as a failure', async () => {
+        const { promise, page, log } = setup();
+        await ready(page);
+        page.asks('http://localhost/', { errorText: 'net::ERR_CONNECTION_REFUSED' });
+        await flush();
+        expect(page.reload).toHaveBeenCalledTimes(1);
+        expect(log.all()).not.toContain('did not load');
+        page.navigate('http://localhost/#id_token=IDTOKEN-TWO&state=STATE123');
+        await expect(promise).resolves.toMatchObject({ ok: true });
     });
 
     test('a redirect seen as a request and then as a loaded page is used once', async () => {

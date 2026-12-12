@@ -191,15 +191,24 @@ function createAccountsStore({ file, deletedFile, fetch: fetchImpl, log, now = (
             return { ok: false, error: 'accounts.json is unreadable, so it was left untouched.' };
         }
         const deleted = readDeleted();
-        const wanted = Array.isArray(characters) ? characters.filter((c) => !deleted.has(idOf(c))) : characters;
+        const wanted = characters.filter((c) => !deleted.has(idOf(c)));
+        const skipped = characters.filter((c) => deleted.has(idOf(c))).map(toPublic);
         const merged = mergeCharacters(existing, wanted, sessionId, now().toISOString());
         if (merged.added === 0 && merged.updated === 0) {
-            log.info('Jagex accounts already up to date');
-            return { ok: true, added: 0, updated: 0 };
+            log.info('Jagex accounts already up to date (' + characters.length + ' returned, ' + skipped.length + ' deleted before)');
+        } else {
+            write(merged.list);
+            log.info('Jagex accounts: ' + merged.added + ' added, ' + merged.updated + ' updated, ' + skipped.length + ' deleted before');
         }
-        write(merged.list);
-        log.info('Jagex accounts: ' + merged.added + ' added, ' + merged.updated + ' updated');
-        return { ok: true, added: merged.added, updated: merged.updated };
+        return { ok: true, added: merged.added, updated: merged.updated, returned: characters.length, skipped, sessionId };
+    }
+
+    // The player signed in and asked for accounts they had deleted.
+    async function restoreDeleted(accountIds, sessionId) {
+        const deleted = readDeleted();
+        accountIds.forEach((id) => deleted.delete(id));
+        writeDeleted(deleted);
+        return fetchAndMerge(sessionId);
     }
 
     async function refreshAll() {
@@ -301,7 +310,7 @@ function createAccountsStore({ file, deletedFile, fetch: fetchImpl, log, now = (
         return { ok: true };
     }
 
-    return { read, listForDisplay, findById, fileState, fetchAndMerge, refreshAll, deleteAccount, removeAll, setProfile };
+    return { read, listForDisplay, findById, fileState, fetchAndMerge, restoreDeleted, refreshAll, deleteAccount, removeAll, setProfile };
 }
 
 module.exports = { deepEqual, mergeCharacters, forDisplay, toPublic, createAccountsStore, ACCOUNTS_MODE };
