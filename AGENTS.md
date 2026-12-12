@@ -22,6 +22,7 @@ src/main/           main process: files, network, processes, dialogs, updater
   vpn-store.js      saved WireGuard configs (safeStorage-encrypted) under the user-data folder
   vpn.js            the bundled wireproxy helper: start, readiness, sharing, lifetime, test request
   jagex/            Jagex OAuth helpers, saved accounts, the browser sign-in flow
+  website-start.js  starting clients from the site's Control Panel (opt-in), checked every 15 s
   hiscores*.js      hiscores parsing and the rate-limited, cached lookup queue
   updater.js        electron-updater wiring (xclient.dev feed, GitHub fallback)
   launcher-version.js  latest launcher version lookup

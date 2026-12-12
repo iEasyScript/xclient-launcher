@@ -25,6 +25,11 @@ and Linux.
   as birdhouses every 4 hours. A timed job waits for a safe moment: out of combat and the Wilderness, not in an instance
   or on a boat. The client runs the schedule in its Script Queue, and **Running now** shows the
   current step and the next timed job.
+- **Starts clients from the website**, if you turn it on in Settings (it is off until you do). While
+  the launcher is open, the Control Panel on xclient.dev can start any account here that has a
+  launch preset, exactly as the Launch button would. The site is only told this computer's name,
+  the preset names and your nicknames for those accounts: never a character name or a login. Part
+  of Rune and Dragon membership.
 - **Shows your levels** from the public OSRS hiscores in a small panel over the video.
 - **Updates itself.** Windows and Linux install updates in place; on macOS it takes you to the
   download page.
@@ -60,38 +65,7 @@ config share one helper, because a WireGuard server allows one connection per ke
   `[Peer]` with `PublicKey`, `Endpoint` and `AllowedIPs`. `DNS`, `MTU`, `PresharedKey` and
   `PersistentKeepalive` are kept. `PostUp`, `PostDown`, `PreUp` and `PreDown` are removed and
   never run, and so is anything else the helper does not use (`ListenPort`, `Table`, `SaveConfig`,
-  other sections). Values that start with `# Project X Launcher
-
-The desktop launcher for the Project X client for Old School RuneScape. It runs on Windows, macOS
-and Linux.
-
-**Download it from [xclient.dev](https://xclient.dev).**
-
-## What it does
-
-- **Signs you in to Project X.** Click "Sign in with Discord", check the short code in your
-  browser and approve it on xclient.dev. The launcher never sees your password.
-- **Keeps the client up to date.** It asks xclient.dev which client version is current, downloads
-  it with a progress bar, checks it against the published SHA-256 checksum and tidies away older
-  versions.
-- **Manages your Jagex accounts.** Sign in on Jagex's own pages in a browser window the launcher
-  opens for you (any installed Chromium-based browser: Chrome, Edge, Brave and so on). Your
-  characters are saved so you can pick one and play. You can give them nicknames, refresh their
-  names after a rename, or remove them.
-- **Launches the client** for one character, several characters one after another, or a normal
-  username-and-password account, with your chosen memory, profile and optional SOCKS proxy.
-- **Gives each launch preset its own connection**: direct, a SOCKS proxy, or a VPN from a WireGuard
-  config file. See [Per-preset VPN](#per-preset-vpn).
-- **Runs a schedule from a launch preset.** Instead of one script, a preset can rotate through
-  several (each for a set time or until it stops) and add timed jobs that cut in on a timer, such
-  as birdhouses every 4 hours. A timed job waits for a safe moment: out of combat and the Wilderness, not in an instance
-  or on a boat. The client runs the schedule in its Script Queue, and **Running now** shows the
-  current step and the next timed job.
-- **Shows your levels** from the public OSRS hiscores in a small panel over the video.
-- **Updates itself.** Windows and Linux install updates in place; on macOS it takes you to the
-  download page.
-
- are refused. The editor lists what was removed.
+  other sections). Values that start with `$` are refused. The editor lists what was removed.
 - **DNS.** Names are looked up through the VPN using the config's `DNS` servers. A config without
   one gets `1.1.1.1` when it routes all traffic; otherwise the editor warns that lookups use this
   PC's own network.

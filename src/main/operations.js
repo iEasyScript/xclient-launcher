@@ -32,7 +32,8 @@ function createOperations(ctx) {
         running = null,
         vpnStore = null,
         vpn = null,
-        pickConfigFile = null
+        pickConfigFile = null,
+        websiteStart = null
     } = ctx;
 
     let jagexLoginRunning = false;
@@ -137,8 +138,12 @@ function createOperations(ctx) {
         },
         reopenPairingPage: () => account.reopenPairingPage(),
         copyPairingLink: () => account.copyPairingLink(),
-        signOut: () => {
+        signOut: async () => {
             try {
+                if (websiteStart && websiteStart.view().enabled) {
+                    // While the sign-in still works: this launcher should leave the Control Panel with it.
+                    await websiteStart.forget();
+                }
                 account.signOut();
                 return { ok: true };
             } catch (err) {
@@ -440,6 +445,19 @@ function createOperations(ctx) {
         closeClient: (id) => running.close(id),
         listLiveClients: () => siteData.liveClients(),
         stopRemote: (sessionId, internalName) => siteData.stopRemote(sessionId, internalName),
+
+        getWebsiteStart: () => (websiteStart ? { ok: true, ...websiteStart.view() } : { ok: false, error: 'Not available in this copy of the launcher.' }),
+        setWebsiteStart: (enabled) => {
+            if (!websiteStart) {
+                return { ok: false, error: 'Not available in this copy of the launcher.' };
+            }
+            try {
+                return { ok: true, ...websiteStart.setEnabled(enabled) };
+            } catch (err) {
+                log.warn('Could not save the website start setting: ' + err.message);
+                return failure(err);
+            }
+        },
 
         showError,
         openLocation: async (key) => {

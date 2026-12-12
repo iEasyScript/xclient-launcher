@@ -27,6 +27,7 @@ const { createRunningRegistry, sweepStatusDir } = require('./running');
 const { createVpnStore } = require('./vpn-store');
 const { createVpnManager, findHelper, cleanRunDir } = require('./vpn');
 const { createLocations } = require('./locations');
+const { createWebsiteStart } = require('./website-start');
 const { createOperations } = require('./operations');
 const { registerIpc, EVENTS } = require('./ipc');
 const { createMainWindow } = require('./window');
@@ -186,6 +187,22 @@ function start() {
         log
     });
 
+    const websiteStart = createWebsiteStart({
+        file: path.join(app.getPath('userData'), 'website-start.json'),
+        siteUrl,
+        fetch: fetchImpl,
+        readToken: () => account.readToken(),
+        presets,
+        accounts,
+        nicknames,
+        settings,
+        client,
+        launcher,
+        running,
+        log,
+        onChange: (view) => emit('websiteStartChanged', view)
+    });
+
     const ops = createOperations({
         appInfo: { version: app.getVersion(), platform: process.platform },
         windowControls: {
@@ -215,6 +232,7 @@ function start() {
         running,
         vpnStore,
         vpn,
+        websiteStart,
         pickConfigFile: async () => {
             const options = {
                 title: 'Import WireGuard config',
@@ -264,6 +282,7 @@ function start() {
         }).catch((err) => log.warn('Could not ask before closing: ' + err.message));
     });
     registerIpc({ ipcMain, ops, isTrustedSender: (event) => created.isTrustedSender(event), log });
+    websiteStart.begin();
 
     if (!framed) {
         mainWindow.once('show', () => {

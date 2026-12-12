@@ -293,6 +293,34 @@
         return els.proxy.value.trim().slice(0, 512);
     }
 
+    // Start clients from the website (Settings)
+
+    const websiteStart = $('website-start');
+    const websiteStartStatus = $('website-start-status');
+    const WEBSITE_START_OFF = websiteStartStatus.textContent;
+
+    function showWebsiteStart(view) {
+        websiteStart.setAttribute('aria-checked', view.enabled ? 'true' : 'false');
+        websiteStartStatus.textContent = !view.enabled ? WEBSITE_START_OFF
+            : view.state === 'on' ? 'On. Accounts with a launch preset can be started from the Control Panel.'
+                : view.message || 'Connecting to the website\u2026';
+    }
+
+    websiteStart.addEventListener('click', () => PX.runBusy(websiteStart, async () => {
+        const result = await api.setWebsiteStart(websiteStart.getAttribute('aria-checked') !== 'true');
+        if (result.ok) {
+            showWebsiteStart(result);
+        } else {
+            PX.showError('Could not change that setting: ' + result.error);
+        }
+    }));
+    api.onWebsiteStartChanged(showWebsiteStart);
+    api.getWebsiteStart().then((view) => {
+        if (view.ok) {
+            showWebsiteStart(view);
+        }
+    }).catch(() => {});
+
     // Accounts
 
     function setAccounts(newestFirst) {

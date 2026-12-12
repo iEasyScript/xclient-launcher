@@ -188,6 +188,17 @@
                         <p class="card-note">Used by "Play normal account". Jagex accounts use the profile in their preset, or the one they last used.</p>
                     </section>
                     <section class="card">
+                        <h2 class="card-title">Control Panel</h2>
+                        <div class="toggle-row">
+                            <div class="toggle-text">
+                                <span class="toggle-title">Start clients from the website</span>
+                                <span class="field-note">Lets the Control Panel on xclient.dev start an account here with its launch preset while this launcher is open. Part of Rune and Dragon membership.</span>
+                            </div>
+                            <button id="website-start" class="switch" type="button" role="switch" aria-checked="false" aria-label="Start clients from the website"></button>
+                        </div>
+                        <p id="website-start-status" class="card-note" role="status" aria-live="polite">The website only sees this computer's name, your preset names and your nicknames for the accounts that use them.</p>
+                    </section>
+                    <section class="card">
                         <h2 class="card-title">Jagex accounts</h2>
                         <p class="card-note">Your saved Jagex accounts. Removing them here doesn't affect your Jagex logins.</p>
                         <div class="card-actions">

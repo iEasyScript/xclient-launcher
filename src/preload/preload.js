@@ -75,6 +75,9 @@ const api = {
     listLiveClients: call('px:live:list'),
     stopRemote: call('px:live:stop'),
     onRunningChanged: subscribe('px:event:running-changed'),
+    getWebsiteStart: call('px:website-start:get'),
+    setWebsiteStart: call('px:website-start:set'),
+    onWebsiteStartChanged: subscribe('px:event:website-start-changed'),
 
     showError: call('px:dialog:error'),
     openLocation: call('px:locations:open'),
