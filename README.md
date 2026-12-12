@@ -29,7 +29,7 @@ and Linux.
   the launcher is open, the Control Panel on xclient.dev can start any account here that has a
   launch preset, exactly as the Launch button would. The site is only told this computer's name,
   the preset names and your nicknames for those accounts: never a character name or a login. Part
-  of Rune and Dragon membership.
+  of every membership.
 - **Shows your levels** from the public OSRS hiscores in a small panel over the video.
 - **Updates itself.** Windows and Linux install updates in place; on macOS it takes you to the
   download page.
