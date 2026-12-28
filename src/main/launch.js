@@ -80,7 +80,7 @@ function buildProxyUri(text) {
     return 'socks5://' + value;
 }
 
-function buildLaunchArgs({ platform, heap, jarPath, normal, proxyUri, profile }) {
+function buildLaunchArgs({ platform, heap, jarPath, normal, proxyUri, profile, hwidAgentPath = null }) {
     const args = [];
     if (platform === 'darwin') {
         args.push(...MAC_OPENS);
@@ -95,6 +95,9 @@ function buildLaunchArgs({ platform, heap, jarPath, normal, proxyUri, profile })
         '-Xss512k',
         '-XX:+IgnoreUnrecognizedVMOptions'
     );
+    if (hwidAgentPath) {
+        args.push('-Dprojectx.hwid.spoof=true', '-javaagent:' + hwidAgentPath);
+    }
     args.push('-jar', jarPath);
     if (normal) {
         args.push('-clean-jagex-launcher');
@@ -172,6 +175,8 @@ async function checkJava(spawnFn, timeoutMs = JAVA_CHECK_TIMEOUT_MS) {
 function createLauncher(deps) {
     const {
         paths,
+        settings = null,
+        ensureHwidAgent = null,
         log,
         spawn,
         dialog,
@@ -271,6 +276,20 @@ function createLauncher(deps) {
         const heap = resolveHeap(ram, ramFromArgv(argv), log);
         log.info('Client memory from ' + heap.source + ': ' + heap.xmx);
 
+        const spoofHardwareIds = Boolean(settings && settings.read().spoof_hardware_ids === true);
+        let hwidAgentPath = null;
+        if (spoofHardwareIds) {
+            if (typeof ensureHwidAgent !== 'function') {
+                return { ok: false, error: 'Hardware ID spoofing is enabled, but the launcher cannot prepare the HWID agent.' };
+            }
+            const agent = await ensureHwidAgent(version);
+            if (!agent || !agent.ok || !agent.path) {
+                return { ok: false, error: 'Hardware ID spoofing is enabled, but the HWID agent could not be downloaded: '
+                    + (agent && agent.error ? agent.error : 'agent unavailable') };
+            }
+            hwidAgentPath = agent.path;
+        }
+
         const java = await findJava({ spawn, platform, env, log });
         if (!java.found) {
             log.info('Java check: not found' + (java.olderMajor !== null ? ' (only Java ' + java.olderMajor + ')' : ''));
@@ -292,7 +311,7 @@ function createLauncher(deps) {
             lease = acquired.lease;
             proxyUri = lease.proxyUri;
         }
-        const args = buildLaunchArgs({ platform, heap, jarPath, normal, proxyUri, profile });
+        const args = buildLaunchArgs({ platform, heap, jarPath, normal, proxyUri, profile, hwidAgentPath });
 
         const token = readToken();
         if (token) {

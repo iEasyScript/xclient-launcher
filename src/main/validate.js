@@ -37,6 +37,7 @@ const SETTING_RULES = {
     version_pref: (value) => isVersion(value),
     proxyip: (value) => isString(value, 512),
     client_ram: (value) => typeof value === 'string' && parseRam(value) !== null,
+    spoof_hardware_ids: (value) => typeof value === 'boolean',
     selected_account: (value) => value === null || isValidAccountId(value)
 };
 

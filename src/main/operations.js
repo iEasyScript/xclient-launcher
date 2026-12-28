@@ -159,6 +159,7 @@ function createOperations(ctx) {
                 version_pref: typeof saved.version_pref === 'string' ? saved.version_pref : '0.0.0',
                 proxyip: typeof saved.proxyip === 'string' ? saved.proxyip : '',
                 client_ram: typeof saved.client_ram === 'string' ? saved.client_ram : '',
+                spoof_hardware_ids: saved.spoof_hardware_ids === true,
                 selected_account: typeof saved.selected_account === 'string' ? saved.selected_account : null
             };
         },

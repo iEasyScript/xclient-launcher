@@ -15,7 +15,7 @@
 
     const state = {
         initialised: false,
-        settings: { client: '0.0.0', version_pref: '0.0.0', proxyip: '', client_ram: '1g', selected_account: null },
+        settings: { client: '0.0.0', version_pref: '0.0.0', proxyip: '', client_ram: '1g', spoof_hardware_ids: false, selected_account: null },
         accounts: [],
         newestFirst: [],
         nicknames: {},
@@ -74,6 +74,8 @@
         clientStatus: $('client-status'),
         clientStatusText: $('client-status-text')
     };
+
+    const spoofHardwareIds = $('spoof-hardware-ids');
 
     const versionOf = (name) => name.slice('projectx-'.length, -'.jar'.length);
     const findAccount = (id) => state.accounts.find((account) => account.accountId === id) || null;
@@ -274,6 +276,16 @@
 
     els.ram.addEventListener('change', saveRam);
     els.ram.addEventListener('blur', saveRam);
+
+    function setSpoofHardwareIds(enabled) {
+        spoofHardwareIds.setAttribute('aria-checked', enabled ? 'true' : 'false');
+    }
+
+    spoofHardwareIds.addEventListener('click', () => PX.runBusy(spoofHardwareIds, async () => {
+        const enabled = spoofHardwareIds.getAttribute('aria-checked') !== 'true';
+        await saveSetting('spoof_hardware_ids', enabled);
+        setSpoofHardwareIds(state.settings.spoof_hardware_ids === true);
+    }));
 
     let proxyTimer = null;
     function saveProxy() {
@@ -944,6 +956,7 @@
         await refreshVersionList();
         await refreshProfiles();
         await setupRam(state.settings.client_ram);
+        setSpoofHardwareIds(state.settings.spoof_hardware_ids === true);
         els.proxy.value = state.settings.proxyip || '';
         side.start();
 

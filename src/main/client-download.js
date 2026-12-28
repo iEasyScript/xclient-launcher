@@ -16,6 +16,50 @@ function clientJarUrl(siteUrl, version) {
     return siteUrl + '/api/v1/client/releases/' + encodeURIComponent(version) + '/' + jarName(version);
 }
 
+function hwidAgentName(version) {
+    return 'projectx-hwid-agent-' + version + '.jar';
+}
+
+function hwidAgentUrl(siteUrl, version) {
+    return siteUrl + '/api/v1/client/releases/' + encodeURIComponent(version) + '/' + hwidAgentName(version);
+}
+
+async function downloadHwidAgent(version, options) {
+    const { dir, siteUrl, fetch: fetchImpl, log } = options;
+    const file = hwidAgentName(version);
+    const finalPath = path.join(dir, file);
+    if (fs.existsSync(finalPath)) {
+        return { ok: true, path: finalPath };
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    const tempPath = path.join(dir, '.' + file + '.' + crypto.randomBytes(6).toString('hex') + '.part');
+    const url = hwidAgentUrl(siteUrl, version);
+    try {
+        const response = await fetchImpl(url);
+        if (!response.ok) {
+            throw new Error('HTTP ' + response.status);
+        }
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (bytes.length < 1024 || !bytes.subarray(0, 4).equals(ZIP_SIGNATURE)) {
+            throw new Error('The downloaded HWID agent was not a valid JAR');
+        }
+        const expected = (response.headers.get('x-checksum-sha256') || '').trim().toLowerCase();
+        const actual = crypto.createHash('sha256').update(bytes).digest('hex');
+        if (!/^[a-f0-9]{64}$/.test(expected) || expected !== actual) {
+            throw new Error('The HWID agent checksum was missing or did not match');
+        }
+        fs.writeFileSync(tempPath, bytes, { flag: 'wx' });
+        fs.renameSync(tempPath, finalPath);
+        log.info('Downloaded HWID agent for client ' + version);
+        return { ok: true, path: finalPath };
+    } catch (err) {
+        removeQuietly(tempPath);
+        const message = errorMessage(err);
+        log.error('HWID agent ' + version + ' download failed from ' + url + ': ' + message);
+        return { ok: false, error: message };
+    }
+}
+
 // Delete strictly-numeric jars older than the version just downloaded. Newer jars are never touched.
 function pruneOlderJars({ dir, version, env, log }) {
     if (pinnedVersion(env)) {
@@ -201,4 +245,4 @@ async function downloadClient(version, options) {
     return { ok: false, error: lastError || 'Could not download the client.' };
 }
 
-module.exports = { clientJarUrl, pruneOlderJars, downloadClient };
+module.exports = { clientJarUrl, hwidAgentName, hwidAgentUrl, downloadHwidAgent, pruneOlderJars, downloadClient };

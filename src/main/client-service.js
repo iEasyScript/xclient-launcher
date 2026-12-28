@@ -6,7 +6,7 @@ const {
     versionFromJarName,
     jarName
 } = require('./client-versions');
-const { downloadClient } = require('./client-download');
+const { downloadClient, downloadHwidAgent } = require('./client-download');
 
 function createClientService({ paths, settings, siteUrl, fetch: fetchImpl, env = process.env, log }) {
     const dir = paths.projectxDir;
@@ -21,6 +21,10 @@ function createClientService({ paths, settings, siteUrl, fetch: fetchImpl, env =
 
     function download(version, onProgress) {
         return downloadClient(version, { dir, siteUrl, env, log, fetch: fetchImpl, onProgress });
+    }
+
+    function ensureHwidAgent(version) {
+        return downloadHwidAgent(version, { dir, siteUrl, log, fetch: fetchImpl });
     }
 
     // Decides whether the update banner is needed and keeps the "client" setting honest.
@@ -44,7 +48,7 @@ function createClientService({ paths, settings, siteUrl, fetch: fetchImpl, env =
         return { ok: true, needsUpdate: true, latest: current.version };
     }
 
-    return { resolve, listInstalled, download, checkForUpdate };
+    return { resolve, listInstalled, download, ensureHwidAgent, checkForUpdate };
 }
 
 module.exports = { createClientService };

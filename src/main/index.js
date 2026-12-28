@@ -164,6 +164,8 @@ function start() {
     });
     const launcher = createLauncher({
         paths,
+        settings,
+        ensureHwidAgent: (version) => client.ensureHwidAgent(version),
         log,
         spawn: childProcess.spawn,
         dialog: {
