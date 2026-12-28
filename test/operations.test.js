@@ -110,7 +110,7 @@ describe('operations', () => {
         const { ops, paths } = setup();
         expect(ops.setSetting('client_ram', ' 2G ')).toEqual({ ok: true });
         expect(readJsonFile(paths.settingsFile)).toMatchObject({ client_ram: '2g', account_nicknames: { 111: 'Main', 222: 'Alt' } });
-        expect(ops.getSettings()).toEqual({ client: '0.0.0', version_pref: '0.0.0', proxyip: '', client_ram: '2g', selected_account: null });
+        expect(ops.getSettings()).toEqual({ client: '0.0.0', version_pref: '0.0.0', proxyip: '', client_ram: '2g', selected_account: null, spoof_hardware_ids: false });
     });
 
     test('a throwing hiscores lookup becomes "Lookup failed."', async () => {
