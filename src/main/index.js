@@ -31,11 +31,26 @@ const { createWebsiteStart } = require('./website-start');
 const { createOperations } = require('./operations');
 const { registerIpc, EVENTS } = require('./ipc');
 const { createMainWindow } = require('./window');
+const { createLogFeed } = require('./log-feed');
 
 log.transports.file.level = 'info';
 log.transports.console.level = process.env.DEBUG ? 'debug' : 'warn';
+const logFeed = createLogFeed();
 log.hooks.push((message) => {
     message.data = message.data.map(scrubValue);
+    const text = message.data.map((value) => {
+        if (value instanceof Error) {
+            return value.stack || value.message;
+        }
+        if (typeof value === 'string') {
+            return value;
+        }
+        if (typeof value === 'number' || typeof value === 'boolean' || value === null) {
+            return String(value);
+        }
+        return '[structured log data]';
+    }).join(' ');
+    logFeed.add({ timestamp: message.date, level: message.level, message: text });
     return message;
 });
 
@@ -59,6 +74,8 @@ function emit(name, payload) {
         mainWindow.webContents.send(EVENTS[name], payload);
     }
 }
+
+logFeed.subscribe((entry) => emit('logEntry', entry));
 
 // The system key store, when there is a real one. On Linux, Electron falls back to a fixed
 // built-in password when no keyring is running; that is no protection, so it counts as none and
@@ -235,6 +252,7 @@ function start() {
         vpnStore,
         vpn,
         websiteStart,
+        logFeed,
         pickConfigFile: async () => {
             const options = {
                 title: 'Import WireGuard config',

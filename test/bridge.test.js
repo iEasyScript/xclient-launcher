@@ -28,10 +28,10 @@ describe('preload bridge', () => {
         expect(Object.keys(exposed)).toEqual(['launcher']);
         expect(Object.keys(exposed.launcher).sort()).toEqual([
             'accountsFileState', 'addJagexAccounts', 'appInfo', 'assignPreset', 'cancelPairing', 'checkClientUpdate',
-            'close', 'closeClient', 'confirmOutdated', 'copyPairingLink', 'deleteAccount', 'deletePreset', 'downloadClient', 'getNews',
-            'getNicknames', 'getNormalProfile', 'getPanelSettings', 'getPresets', 'getSession', 'getSettings', 'getWebsiteStart',
+            'close', 'closeClient', 'confirmOutdated', 'copyPairingLink', 'deleteAccount', 'deletePreset', 'downloadClient', 'getLogs',
+            'getNews', 'getNicknames', 'getNormalProfile', 'getPanelSettings', 'getPresets', 'getSession', 'getSettings', 'getWebsiteStart',
             'importVpnConfig', 'launchJagex', 'launchNormal', 'listAccounts', 'listInstalledClients', 'listLiveClients', 'listMyScripts', 'listProfiles',
-            'listRunning', 'log', 'lookupHiscores', 'minimize', 'onDownloadProgress', 'onPairingResult',
+            'listRunning', 'log', 'lookupHiscores', 'minimize', 'onDownloadProgress', 'onLogEntry', 'onPairingResult',
             'onRunningChanged', 'onWebsiteStartChanged', 'openLocation', 'refreshAccounts', 'removeAllAccounts', 'reopenPairingPage',
             'resolveClientVersion', 'savePreset', 'setAccountProfile', 'setNickname', 'setNormalProfile',
             'setPanelSettings', 'setSetting', 'setWebsiteStart', 'showError', 'signOut', 'startPairing', 'stopRemote', 'testVpnConfig', 'toggleMaximize'

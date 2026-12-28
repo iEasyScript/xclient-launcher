@@ -257,6 +257,25 @@ describe('launcher', () => {
 
     const clientLaunches = (events) => events.filter((event) => typeof event === 'object');
 
+    test('an HWID-enabled launch passes the agent and captures client diagnostics', async () => {
+        const ensureHwidAgent = jest.fn(async () => ({ ok: true, path: 'C:\\agent.jar' }));
+        const { launcher, events, log } = setup({
+            extra: {
+                settings: { read: () => ({ spoof_hardware_ids: true }) },
+                ensureHwidAgent
+            }
+        });
+
+        await launcher.launchNormal({ version: '2.0.0', ram: '1g' });
+
+        const [launch] = clientLaunches(events);
+        expect(ensureHwidAgent).toHaveBeenCalledWith('2.0.0');
+        expect(launch.args).toContain('-Dprojectx.hwid.spoof=true');
+        expect(launch.args).toContain('-javaagent:C:\\agent.jar');
+        expect(launch.options.stdio).toEqual(['ignore', 'pipe', 'pipe']);
+        expect(log.all()).toContain('HWID agent enabled for client 2.0.0');
+    });
+
     test('Jagex launch writes credentials before spawning javaw detached with the env', async () => {
         const { launcher, events, paths, log } = setup();
         const result = await launcher.launchJagex({ accountId: '111', version: '2.0.0', ram: '2g', proxy: 'host:1080:bob:secretpw' });

@@ -33,7 +33,8 @@ function createOperations(ctx) {
         vpnStore = null,
         vpn = null,
         pickConfigFile = null,
-        websiteStart = null
+        websiteStart = null,
+        logFeed = null
     } = ctx;
 
     let jagexLoginRunning = false;
@@ -459,6 +460,8 @@ function createOperations(ctx) {
                 return failure(err);
             }
         },
+
+        getLogs: () => ({ ok: true, entries: logFeed ? logFeed.list() : [] }),
 
         showError,
         openLocation: async (key) => {

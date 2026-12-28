@@ -51,6 +51,7 @@ const CHANNELS = {
     stopRemote: 'px:live:stop',
     getWebsiteStart: 'px:website-start:get',
     setWebsiteStart: 'px:website-start:set',
+    getLogs: 'px:logs:get',
     showError: 'px:dialog:error',
     openLocation: 'px:locations:open',
     log: 'px:log:write'
@@ -60,7 +61,8 @@ const EVENTS = {
     downloadProgress: 'px:event:download-progress',
     pairingResult: 'px:event:pairing-result',
     runningChanged: 'px:event:running-changed',
-    websiteStartChanged: 'px:event:website-start-changed'
+    websiteStartChanged: 'px:event:website-start-changed',
+    logEntry: 'px:event:log-entry'
 };
 
 const none = (...args) => args.length === 0;
@@ -176,6 +178,7 @@ function buildHandlers(ops) {
             check: (...args) => args.length === 1 && typeof args[0] === 'boolean',
             run: (enabled) => ops.setWebsiteStart(enabled)
         },
+        [CHANNELS.getLogs]: { check: none, run: () => ops.getLogs() },
         [CHANNELS.showError]: {
             check: (...args) => args.length === 1 && v.isString(args[0], 2000),
             run: (message) => ops.showError(message)

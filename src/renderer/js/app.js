@@ -104,7 +104,8 @@
 
     // Views
 
-    const views = { play: $('view-play'), presets: $('view-presets'), settings: $('view-settings') };
+    const views = { play: $('view-play'), presets: $('view-presets'), settings: $('view-settings'), logs: $('view-logs') };
+    const logs = PX.createLogs({ api });
 
     function showView(name) {
         state.view = name;
@@ -127,6 +128,9 @@
         }
         if (name === 'presets') {
             presets.show();
+        }
+        if (name === 'logs') {
+            logs.refresh();
         }
     }
 

@@ -973,6 +973,92 @@ button {
     gap: 18px;
 }
 
+.logs-view {
+    min-height: 0;
+}
+
+.logs-panel {
+    flex: 1;
+    min-height: 280px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 12px;
+    background: var(--obsidian-1);
+}
+
+.logs-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.logs-note {
+    margin: 5px 0 0;
+    color: var(--text-dim);
+    font-size: 12px;
+}
+
+.logs-output {
+    flex: 1;
+    min-height: 230px;
+    max-height: calc(100vh - 290px);
+    overflow: auto;
+    padding: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    background: var(--obsidian-0);
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.55;
+    user-select: text;
+}
+
+.log-line {
+    display: grid;
+    grid-template-columns: 82px 48px minmax(0, 1fr);
+    gap: 10px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.log-line time {
+    color: var(--text-faint);
+}
+
+.log-level {
+    color: var(--text-faint);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.log-info .log-level {
+    color: var(--gold);
+}
+
+.log-warn .log-level {
+    color: var(--molten-hi);
+}
+
+.log-error .log-level {
+    color: var(--danger);
+}
+
+.log-message {
+    min-width: 0;
+}
+
+@media (max-width: 680px) {
+    .log-line {
+        grid-template-columns: 68px 42px minmax(0, 1fr);
+        gap: 6px;
+    }
+}
+
 .eyebrow {
     font-size: 11px;
     font-weight: 600;

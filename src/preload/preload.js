@@ -79,6 +79,9 @@ const api = {
     setWebsiteStart: call('px:website-start:set'),
     onWebsiteStartChanged: subscribe('px:event:website-start-changed'),
 
+    getLogs: call('px:logs:get'),
+    onLogEntry: subscribe('px:event:log-entry'),
+
     showError: call('px:dialog:error'),
     openLocation: call('px:locations:open'),
     log: call('px:log:write')

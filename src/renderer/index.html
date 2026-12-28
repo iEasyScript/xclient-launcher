@@ -69,6 +69,10 @@
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2l3 3h4v4l3 3-3 3v4h-4l-3 3-3-3H5v-4l-3-3 3-3V5h4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
                 Settings
             </button>
+            <button class="nav-link" type="button" data-view="logs">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="3" cy="6" r="1" fill="currentColor"/><circle cx="3" cy="12" r="1" fill="currentColor"/><circle cx="3" cy="18" r="1" fill="currentColor"/></svg>
+                Logs
+            </button>
         </div>
         <div class="nav-foot">
             <div id="user-card" class="user-card" hidden>
@@ -181,7 +185,7 @@
                         <div class="toggle-row">
                             <div class="toggle-text">
                                 <span class="toggle-title">Spoof hardware IDs</span>
-                                <span class="field-note">Optional HWID agent. Off by default; requires a release that includes the agent.</span>
+                                <span class="field-note">Uses a stable alternate device ID and random.dat seed for this client.</span>
                             </div>
                             <button id="spoof-hardware-ids" class="switch" type="button" role="switch" aria-checked="false" aria-label="Spoof hardware IDs"></button>
                         </div>
@@ -214,6 +218,26 @@
                         </div>
                     </section>
                 </div>
+            </div>
+        </section>
+
+        <section id="view-logs" class="view" aria-label="Logs" hidden>
+            <div class="view-scroll logs-view">
+                <div class="settings-head">
+                    <span class="eyebrow">Diagnostics</span>
+                    <h1 class="page-title">Launcher logs</h1>
+                    <p class="page-sub">Live launcher and client startup output, including HWID agent download and hook status. Known account-token and proxy-credential patterns are redacted.</p>
+                </div>
+                <section class="logs-panel" aria-label="Live log output">
+                    <div class="logs-toolbar">
+                        <div>
+                            <h2 class="card-title">Live output</h2>
+                            <p class="logs-note">Showing the latest 500 entries. New client output appears while it runs.</p>
+                        </div>
+                        <button id="logs-open-file" class="btn btn-small btn-ghost" type="button">Open full log file</button>
+                    </div>
+                    <div id="logs-output" class="logs-output" role="log" aria-label="Launcher and client logs" aria-live="off"></div>
+                </section>
             </div>
         </section>
     </main>
@@ -290,6 +314,7 @@
 <script src="js/signin.js"></script>
 <script src="js/side.js"></script>
 <script src="js/presets.js"></script>
+<script src="js/logs.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

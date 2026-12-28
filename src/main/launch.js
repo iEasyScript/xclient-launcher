@@ -14,6 +14,40 @@ const CREDENTIALS_MODE = 0o600;
 const FALLBACK_HEAP = { xms: '512m', xmx: '600m', heapMb: 600 };
 const MAC_OPENS = ['--add-opens=java.desktop/sun.awt=ALL-UNNAMED', '--add-opens=java.desktop/com.apple.eawt=ALL-UNNAMED'];
 
+function isHwidDiagnostic(line) {
+    return /hwid|projectx\.hwid|device id|random\.dat/i.test(line);
+}
+
+function clientLogLevel(line) {
+    if (/\b(?:SEVERE|ERROR)\b|\b(?:failed|fallback)\b/i.test(line)) {
+        return 'error';
+    }
+    if (/\b(?:WARNING|WARN)\b/i.test(line)) {
+        return 'warn';
+    }
+    return 'info';
+}
+
+function pipeClientOutput(stream, debug, log) {
+    if (!stream) {
+        return;
+    }
+    stream.setEncoding('utf8');
+    let pending = '';
+    function writeLines(text, final = false) {
+        const parts = (pending + text).split(/\r?\n/);
+        const complete = final ? parts : parts.slice(0, -1);
+        pending = final ? '' : parts[parts.length - 1];
+        for (const line of complete) {
+            if (line && (debug || isHwidDiagnostic(line))) {
+                log[clientLogLevel(line)]('[client] ' + line);
+            }
+        }
+    }
+    stream.on('data', (text) => writeLines(text));
+    stream.on('end', () => writeLines('', true));
+}
+
 function isDebug(env) {
     return env.DEBUG !== undefined && env.DEBUG !== '';
 }
@@ -222,10 +256,10 @@ function createLauncher(deps) {
         }
     }
 
-    function spawnClient(executable, args, childEnv) {
+    function spawnClient(executable, args, childEnv, captureHwidOutput = false) {
         const child = spawn(executable, args, {
             detached: true,
-            stdio: debug ? ['ignore', 'pipe', 'pipe'] : 'ignore',
+            stdio: debug || captureHwidOutput ? ['ignore', 'pipe', 'pipe'] : 'ignore',
             windowsHide: !debug,
             env: childEnv
         });
@@ -238,19 +272,9 @@ function createLauncher(deps) {
             }
         });
         child.on('exit', (code) => log.info('Client exited with code ' + code));
-        if (debug) {
-            for (const stream of [child.stdout, child.stderr]) {
-                if (stream) {
-                    stream.setEncoding('utf8');
-                    stream.on('data', (text) => {
-                        for (const line of text.split(/\r?\n/)) {
-                            if (line) {
-                                log.info('[client] ' + line);
-                            }
-                        }
-                    });
-                }
-            }
+        if (debug || captureHwidOutput) {
+            pipeClientOutput(child.stdout, debug, log);
+            pipeClientOutput(child.stderr, debug, log);
         }
         child.unref();
         return child;
@@ -288,6 +312,7 @@ function createLauncher(deps) {
                     + (agent && agent.error ? agent.error : 'agent unavailable') };
             }
             hwidAgentPath = agent.path;
+            log.info('HWID agent enabled for client ' + version);
         }
 
         const java = await findJava({ spawn, platform, env, log });
@@ -326,7 +351,7 @@ function createLauncher(deps) {
         }
         const statusFile = statusDir && running ? path.join(statusDir, 'client-' + crypto.randomBytes(6).toString('hex') + '.json') : null;
         try {
-            const child = spawnClient(executable, args, buildEnv(env, token, character, clientPreset, statusFile));
+            const child = spawnClient(executable, args, buildEnv(env, token, character, clientPreset, statusFile), Boolean(hwidAgentPath));
             if (lease) {
                 lease.attach(child);
             }
